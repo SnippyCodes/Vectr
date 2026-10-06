@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks
+from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks, Request
 import app.schemas as schemas
 import models
 from database import get_db
@@ -8,16 +8,25 @@ import json
 import os
 import asyncio
 import re
-import requests as req
 from app.utils.encryption import decrypt_pat
 import time
 
 nova_testing_steps_locks = {}
 
+def extract_ai_headers(req: Request) -> dict:
+    return {
+        "provider": req.headers.get("x-ai-provider"),
+        "api_key": req.headers.get("x-ai-key"),
+        "model": req.headers.get("x-ai-model"),
+        "aws_access_key": req.headers.get("x-aws-access-key"),
+        "aws_secret_key": req.headers.get("x-aws-secret-key"),
+        "aws_region": req.headers.get("x-aws-region"),
+    }
+
 routes = APIRouter(prefix="/nova", tags=["Bedrock AI Chat"])
 
 @routes.post("/ask", response_model=schemas.AskNovaResponse)
-async def ask_nova(request: schemas.AskNovaRequest, db: Session = Depends(get_db)):
+async def ask_nova(request: schemas.AskNovaRequest, raw_req: Request, db: Session = Depends(get_db)):
     """
     Given a repository context, a list of open issues, and chat history,
     requests the AI engine (Groq/OpenRouter/Gemini/Ollama) to help the user select an issue and understand how to tackle it.
@@ -242,11 +251,13 @@ async def ask_nova(request: schemas.AskNovaRequest, db: Session = Depends(get_db
     try:
         from app.services.ai_service import call_ai_engine
         max_tokens = 4000 if request.pr_context else 1000
+        ai_creds = extract_ai_headers(raw_req)
         reply_text = call_ai_engine(
             messages=chat_messages,
             system_prompt=system_prompt,
             temperature=0.5,
             max_tokens=max_tokens,
+            **ai_creds,
         )
         reply_text, updated_approach, updated_pr_result = process_reply(reply_text)
         return schemas.AskNovaResponse(
@@ -260,7 +271,7 @@ async def ask_nova(request: schemas.AskNovaRequest, db: Session = Depends(get_db
 
 #Summarizer Route
 @routes.post("/summarize", response_model=schemas.SummarizeIssueResponse)
-async def summarize_issue(request: schemas.SummarizeIssueRequest, background_tasks: BackgroundTasks, db: Session = Depends(get_db)):
+async def summarize_issue(request: schemas.SummarizeIssueRequest, background_tasks: BackgroundTasks, raw_req: Request, db: Session = Depends(get_db)):
     repo_short_name = request.repo_name.split('/')[-1] if '/' in request.repo_name else request.repo_name
     
     # Securely retrieve PAT and GitHub Username
@@ -359,11 +370,13 @@ async def summarize_issue(request: schemas.SummarizeIssueRequest, background_tas
 
     try:
         from app.services.ai_service import call_ai_engine
+        ai_creds = extract_ai_headers(raw_req)
         reply_text = call_ai_engine(
             messages=[{"role": "user", "content": "Please provide the summary JSON."}],
             system_prompt=system_prompt,
             temperature=0.2,
             max_tokens=1000,
+            **ai_creds,
         )
 
         # 4. Clean and Parse the JSON from AI's text response
@@ -412,7 +425,7 @@ async def summarize_issue(request: schemas.SummarizeIssueRequest, background_tas
 
 
 @routes.post("/testing-steps", response_model=schemas.FetchTestingStepsResponse)
-async def fetch_testing_steps(request: schemas.FetchTestingStepsRequest, db: Session = Depends(get_db)):
+async def fetch_testing_steps(request: schemas.FetchTestingStepsRequest, raw_req: Request, db: Session = Depends(get_db)):
     key = f"{request.user_email}_{request.repo_name}_{request.issue_number}"
     now = time.time()
     last_req = nova_testing_steps_locks.get(key, 0)
@@ -468,11 +481,13 @@ async def fetch_testing_steps(request: schemas.FetchTestingStepsRequest, db: Ses
     
     try:
         from app.services.ai_service import call_ai_engine
+        ai_creds = extract_ai_headers(raw_req)
         reply_text = call_ai_engine(
             messages=[{"role": "user", "content": "Please provide the testing steps JSON."}],
             system_prompt=system_prompt,
             temperature=0.2,
             max_tokens=1000,
+            **ai_creds,
         )
 
         reply_text = reply_text.strip()

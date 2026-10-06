@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 from sqlalchemy import func
-import requests
+import httpx
 import os
 import models as models
 import app.schemas as schemas
@@ -26,15 +26,15 @@ def validate_and_save_pat(pat_data: schemas.PATUpdate, db: Session = Depends(get
     }
     
     try:
-        res = requests.get("https://api.github.com/user", headers=headers, timeout=15)
+        res = httpx.get("https://api.github.com/user", headers=headers, timeout=15.0)
         res.raise_for_status()
-    except requests.exceptions.HTTPError as e:
+    except httpx.HTTPStatusError as e:
         if e.response.status_code == 401:
-            raise HTTPException(status_code=401, detail="Invalid GitHub PAT. Please check token permissions.")
+            raise HTTPException(status_code=400, detail="Invalid GitHub PAT. GitHub returned 'Bad credentials'. Please make sure the token is active and has 'repo' & 'read:user' permissions.")
         elif e.response.status_code == 403:
-            raise HTTPException(status_code=403, detail="GitHub API rate limit exceeded or access forbidden.")
+            raise HTTPException(status_code=400, detail="GitHub API rate limit exceeded or access forbidden for this token.")
         raise HTTPException(status_code=e.response.status_code, detail="Failed to connect to GitHub.")
-    except requests.exceptions.RequestException:
+    except httpx.RequestError:
         raise HTTPException(status_code=504, detail="GitHub connection timed out. Please try again.")
         
     # 2. Save Encrypted PAT to the User database (Auto-provision if user record missing)

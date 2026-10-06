@@ -151,13 +151,13 @@ async def evaluate_local_commits(repo_name: str, issue_number: int, user_email: 
     pat = None
     decrypted_pat = None
     try:
-        import requests as req
+        import httpx
         from app.utils.encryption import decrypt_pat
         user_record = db.query(models.User).filter(models.User.email == user_email).first()
         if user_record and user_record.github_pat:
             pat = user_record.github_pat
             decrypted_pat = decrypt_pat(pat)
-            res = req.get("https://api.github.com/user", headers={"Authorization": f"Bearer {decrypted_pat}"})
+            res = httpx.get("https://api.github.com/user", headers={"Authorization": f"Bearer {decrypted_pat}"}, timeout=15.0)
             if res.status_code == 200:
                 github_username = res.json().get("login")
     except Exception as e:
@@ -246,12 +246,12 @@ async def _resolve_repo_context(repo_name: str, issue_number: int, user_email: s
     repo_short_name = repo_name.split('/')[-1] if '/' in repo_name else repo_name
     github_username = None
     try:
-        import requests as req
+        import httpx
         from app.utils.encryption import decrypt_pat
         user_record = db.query(models.User).filter(models.User.email == user_email).first()
         if user_record and user_record.github_pat:
             decrypted_pat = decrypt_pat(user_record.github_pat)
-            res = req.get("https://api.github.com/user", headers={"Authorization": f"Bearer {decrypted_pat}"})
+            res = httpx.get("https://api.github.com/user", headers={"Authorization": f"Bearer {decrypted_pat}"}, timeout=15.0)
             if res.status_code == 200:
                 github_username = res.json().get("login")
     except Exception as e:

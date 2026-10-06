@@ -38,6 +38,10 @@ Thumbs.db
 *.json
 !package.json
 !package-lock.json
+!components.json
+!jsconfig.json
+!frontend/vectr-app/components.json
+!frontend/vectr-app/jsconfig.json
 
 # Local agent skills & instruction files (do NOT commit / expose)
 .agents/

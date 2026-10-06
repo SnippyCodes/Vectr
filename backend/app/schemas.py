@@ -61,10 +61,13 @@ class MainDashboardResponse(BaseModel):
     """The complete payload for Main_Dashboard_screen"""
     user_name: str # e.g. "Yog-1to1-code", gotten from Github
     experience_level: str # e.g. "Beginner"
-    my_contributions: List[ContributionItem]
-    working_issues: List[WorkingIssueItem]
-    commit_map: List[CommitMapData]
-    pull_requests: List[PullRequestItem]
+    has_pat: bool = True
+    pat_invalid: Optional[bool] = False
+    pat_error: Optional[str] = None
+    my_contributions: List[ContributionItem] = []
+    working_issues: List[WorkingIssueItem] = []
+    commit_map: List[CommitMapData] = []
+    pull_requests: List[PullRequestItem] = []
 
 
 # Tier 3 - Start Contributing Flow

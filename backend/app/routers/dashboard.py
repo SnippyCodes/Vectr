@@ -18,13 +18,32 @@ async def user_dashboard(request: Request, email: str, db: Session = Depends(get
     clean_email = email.strip().lower()
     user = db.query(models.User).filter(func.lower(models.User.email) == clean_email).first()
     if not user:
-        raise HTTPException(status_code=404, detail="User Not Found")
+        user = models.User(
+            email=clean_email,
+            github_pat=None,
+            password="oauth_managed",
+            experience_lvl="Intermediate"
+        )
+        db.add(user)
+        db.commit()
+        db.refresh(user)
+
+    exp_level = (user.experience_lvl or "Intermediate").capitalize()
+
     if not user.github_pat:
-        raise HTTPException(status_code=400, detail="User's Github PAT is missing")
+        # Return graceful onboarding state so the dashboard loads cleanly
+        return schemas.MainDashboardResponse(
+            user_name=clean_email.split('@')[0],
+            experience_level=exp_level,
+            has_pat=False,
+            my_contributions=[],
+            working_issues=[],
+            commit_map=[],
+            pull_requests=[]
+        )
         
     # 2. Extract and Decrypt PAT
     pat = decrypt_pat(user.github_pat)
-    exp_level = user.experience_lvl.capitalize()
     
     headers = {
         "Authorization": f"Bearer {pat}",
@@ -170,7 +189,17 @@ async def user_dashboard(request: Request, email: str, db: Session = Depends(get
 
     except httpx.HTTPStatusError as e:
         if e.response.status_code == 401:
-            raise HTTPException(status_code=401, detail="Invalid GitHub PAT token. Please update it.")
+            return schemas.MainDashboardResponse(
+                user_name=clean_email.split('@')[0],
+                experience_level=exp_level,
+                has_pat=False,
+                pat_invalid=True,
+                pat_error="GitHub rejected your Personal Access Token (401 Bad Credentials). The token may have expired or been revoked. Please generate a new token on GitHub and update it.",
+                my_contributions=[],
+                working_issues=[],
+                commit_map=[],
+                pull_requests=[]
+            )
         raise HTTPException(status_code=e.response.status_code, detail="Failed to fetch data from GitHub.")
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Dashboard error: {str(e)}")

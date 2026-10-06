@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 from sqlalchemy import func
-import requests
+import httpx
 import os
 import models as models
 import app.schemas as schemas
@@ -65,7 +65,7 @@ def google_login(request: Request, db: Session = Depends(get_db)):
     if not api_key:
         raise HTTPException(status_code=500, detail="Firebase API key not configured")
     url = f"https://identitytoolkit.googleapis.com/v1/accounts:lookup?key={api_key}"
-    resp = requests.post(url, json={"idToken": token})
+    resp = httpx.post(url, json={"idToken": token}, timeout=15.0)
     
     if resp.status_code != 200:
         raise HTTPException(status_code=401, detail="Invalid Firebase token")

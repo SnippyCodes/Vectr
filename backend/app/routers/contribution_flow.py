@@ -4,7 +4,6 @@ from sqlalchemy import func
 import models
 import app.schemas as schemas
 from database import get_db
-import requests as rq
 from app.utils.encryption import decrypt_pat
 from typing import Optional
 
@@ -142,8 +141,8 @@ async def submit_pr(req: schemas.SubmitPRRequest, db: Session = Depends(get_db))
     decrypted_pat = decrypt_pat(user.github_pat)
 
     # 2. Get GitHub username
-    import requests as req_http
-    res = req_http.get("https://api.github.com/user", headers={"Authorization": f"Bearer {decrypted_pat}", "Accept": "application/vnd.github.v3+json"})
+    import httpx
+    res = httpx.get("https://api.github.com/user", headers={"Authorization": f"Bearer {decrypted_pat}", "Accept": "application/vnd.github.v3+json"}, timeout=15.0)
     if res.status_code != 200:
         raise HTTPException(status_code=401, detail="Invalid GitHub PAT token.")
     github_username = res.json().get("login")
