@@ -13,15 +13,40 @@ const api = axios.create({
     headers: { 'Content-Type': 'application/json' },
 });
 
-// ─── Request Interceptor: Attach auth token if available ────────────
+// ─── Request Interceptor: Attach auth token and active LLM credentials ──
 api.interceptors.request.use((config) => {
     const stored = localStorage.getItem(STORAGE_KEYS.USER);
     if (stored) {
-        const user = JSON.parse(stored);
-        if (user.token) {
-            config.headers.Authorization = `Bearer ${user.token}`;
+        try {
+            const user = JSON.parse(stored);
+            if (user.token) {
+                config.headers.Authorization = `Bearer ${user.token}`;
+            }
+        } catch {
+            // ignore
         }
     }
+
+    // Attach active LLM provider credentials so backend uses user's Vault configuration
+    try {
+        const llmConfig = localStorage.getItem('vectr_llm_provider_config_v2') || localStorage.getItem('vectr_llm_provider_config_v1');
+        if (llmConfig) {
+            const parsed = JSON.parse(llmConfig);
+            const activeId = parsed.activeProviderId || 'groq';
+            const activeP = parsed.providers?.[activeId];
+            if (activeP) {
+                config.headers['X-AI-Provider'] = activeId;
+                if (activeP.apiKey) config.headers['X-AI-Key'] = activeP.apiKey;
+                if (activeP.currentModel) config.headers['X-AI-Model'] = activeP.currentModel;
+                if (activeP.awsAccessKey) config.headers['X-AWS-Access-Key'] = activeP.awsAccessKey;
+                if (activeP.awsSecretKey) config.headers['X-AWS-Secret-Key'] = activeP.awsSecretKey;
+                if (activeP.awsRegion) config.headers['X-AWS-Region'] = activeP.awsRegion;
+            }
+        }
+    } catch {
+        // ignore
+    }
+
     return config;
 });
 
@@ -38,8 +63,9 @@ api.interceptors.response.use(
             raw: error,
         };
 
-        // Auto-logout on 401
-        if (normalized.status === 401) {
+        // Auto-logout on 401 only if it's an authentic Vectr session expiry (not a GitHub PAT validation error)
+        const isPatError = typeof normalized.message === 'string' && normalized.message.toLowerCase().includes('pat');
+        if (normalized.status === 401 && !isPatError) {
             localStorage.removeItem(STORAGE_KEYS.USER);
             if (window.location.pathname !== '/login') {
                 window.location.href = '/login';
@@ -49,6 +75,7 @@ api.interceptors.response.use(
         return Promise.reject(normalized);
     }
 );
+
 
 // ═══════════════════════════════════════════════════════════════════
 //  AUTH

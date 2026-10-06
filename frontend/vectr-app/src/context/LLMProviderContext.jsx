@@ -1,14 +1,26 @@
 import { createContext, useContext, useState, useEffect, useCallback } from 'react';
 
-const STORAGE_KEY = 'vectr_llm_provider_config_v1';
+const STORAGE_KEY = 'vectr_llm_provider_config_v2';
+const LEGACY_STORAGE_KEY = 'vectr_llm_provider_config_v1';
 
 export const DEFAULT_PROVIDERS = {
     groq: {
         id: 'groq',
         name: 'Groq LPU',
-        tagline: 'Ultra-low latency inference',
-        models: ['llama-3.3-70b-versatile', 'deepseek-r1-distill-llama-70b', 'mixtral-8x7b-32768'],
+        tagline: 'Ultra-low latency inference (Free LPU)',
+        category: 'free_gateway',
+        isFreeTier: true,
+        tierBadge: '100% Free API Key',
+        freeTierNote: 'Free developer key at console.groq.com. Generous rate limits on ultra-fast LPUs with zero billing.',
+        models: [
+            { id: 'llama-3.3-70b-versatile', name: 'Llama 3.3 70B Versatile', isFree: true, tag: 'Recommended' },
+            { id: 'deepseek-r1-distill-llama-70b', name: 'DeepSeek R1 Distill 70B', isFree: true, tag: 'Reasoning' },
+            { id: 'llama-3.1-8b-instant', name: 'Llama 3.1 8B Instant', isFree: true, tag: 'Turbo (1000+ t/s)' },
+            { id: 'mixtral-8x7b-32768', name: 'Mixtral 8x7B (32k)', isFree: true, tag: 'MoE' }
+        ],
         currentModel: 'llama-3.3-70b-versatile',
+        allowCustomModel: true,
+        customModel: '',
         apiKey: '',
         latency: '14ms',
         throughput: '820 t/s',
@@ -23,9 +35,21 @@ export const DEFAULT_PROVIDERS = {
     openrouter: {
         id: 'openrouter',
         name: 'OpenRouter Gateway',
-        tagline: 'Universal multi-model fallback',
-        models: ['anthropic/claude-3.5-sonnet', 'openai/gpt-4o', 'meta-llama/llama-3.3-70b-instruct', 'deepseek/deepseek-r1'],
-        currentModel: 'anthropic/claude-3.5-sonnet',
+        tagline: 'Universal multi-model & free endpoints',
+        category: 'free_gateway',
+        isFreeTier: true,
+        tierBadge: 'Free Tier & 300+ Models',
+        freeTierNote: 'Direct access to OpenRouter :free endpoints with zero token costs, plus 300+ open-weights & frontier models.',
+        models: [
+            { id: 'meta-llama/llama-3.3-70b-instruct:free', name: 'Llama 3.3 70B Instruct', isFree: true, tag: 'Best Free 70B' },
+            { id: 'deepseek/deepseek-r1:free', name: 'DeepSeek R1', isFree: true, tag: 'Free Reasoning' },
+            { id: 'google/gemini-2.0-flash-exp:free', name: 'Gemini 2.0 Flash Exp', isFree: true, tag: 'Free Flash' },
+            { id: 'qwen/qwen-2.5-coder-32b-instruct:free', name: 'Qwen 2.5 Coder 32B', isFree: true, tag: 'Free Coding' },
+            { id: 'mistralai/mistral-7b-instruct:free', name: 'Mistral 7B Instruct', isFree: true, tag: 'Free Lightweight' }
+        ],
+        currentModel: 'meta-llama/llama-3.3-70b-instruct:free',
+        allowCustomModel: true,
+        customModel: '',
         apiKey: '',
         latency: '42ms',
         throughput: '210 t/s',
@@ -35,14 +59,51 @@ export const DEFAULT_PROVIDERS = {
         icon: '🌐',
         keyFormatPrefix: 'sk-or-v1-',
         docsUrl: 'https://openrouter.ai/keys',
-        description: 'Single unified API gateway aggregating Claude, GPT-4o, Llama, and Mistral.'
+        description: 'Single unified API gateway aggregating Claude, GPT-4o, Llama, and Mistral with no-credit free tiers.'
+    },
+    gemini: {
+        id: 'gemini',
+        name: 'Google Gemini',
+        tagline: 'Massive 2M token context window',
+        category: 'free_gateway',
+        isFreeTier: true,
+        tierBadge: 'Free Tier (AI Studio)',
+        freeTierNote: 'Free API key with 15 RPM / 1M TPM quota via Google AI Studio. No billing required.',
+        models: [
+            { id: 'gemini-2.0-flash', name: 'Gemini 2.0 Flash', isFree: true, tag: 'Ultra-Fast Flash' },
+            { id: 'gemini-1.5-flash', name: 'Gemini 1.5 Flash', isFree: true, tag: 'Standard Flash' },
+            { id: 'gemini-1.5-pro', name: 'Gemini 1.5 Pro', isFree: true, tag: '2M Context' }
+        ],
+        currentModel: 'gemini-2.0-flash',
+        allowCustomModel: false,
+        customModel: '',
+        apiKey: '',
+        latency: '24ms',
+        throughput: '340 t/s',
+        status: 'configured',
+        badge: 'Gemini 2.0',
+        color: '#fb923c',
+        icon: '💎',
+        keyFormatPrefix: 'AIza',
+        docsUrl: 'https://aistudio.google.com/app/apikey',
+        description: 'Ultra-low latency with massive context windows for full-repo indexation.'
     },
     nova: {
         id: 'nova',
         name: 'Amazon Nova (Bedrock)',
         tagline: 'AWS enterprise intelligence',
-        models: ['amazon.nova-lite-v1:0', 'amazon.nova-pro-v1:0', 'amazon.nova-micro-v1:0'],
+        category: 'frontier',
+        isFreeTier: false,
+        tierBadge: 'AWS Bedrock / IAM',
+        freeTierNote: 'Requires AWS IAM credentials configured with Amazon Bedrock Nova access.',
+        models: [
+            { id: 'amazon.nova-lite-v1:0', name: 'Amazon Nova Lite', isFree: false, tag: 'Fast & Cost-Effective' },
+            { id: 'amazon.nova-pro-v1:0', name: 'Amazon Nova Pro', isFree: false, tag: 'Multimodal Complex' },
+            { id: 'amazon.nova-micro-v1:0', name: 'Amazon Nova Micro', isFree: false, tag: 'Text Only' }
+        ],
         currentModel: 'amazon.nova-lite-v1:0',
+        allowCustomModel: false,
+        customModel: '',
         apiKey: '',
         awsAccessKey: '',
         awsSecretKey: '',
@@ -61,8 +122,18 @@ export const DEFAULT_PROVIDERS = {
         id: 'openai',
         name: 'OpenAI',
         tagline: 'State-of-the-art coding logic',
-        models: ['gpt-4o', 'gpt-4o-mini', 'o3-mini'],
+        category: 'frontier',
+        isFreeTier: false,
+        tierBadge: 'Frontier BYOK',
+        freeTierNote: 'Requires OpenAI platform API key with paid balance.',
+        models: [
+            { id: 'gpt-4o', name: 'GPT-4o (Omni)', isFree: false, tag: 'Flagship' },
+            { id: 'gpt-4o-mini', name: 'GPT-4o Mini', isFree: false, tag: 'Lightweight' },
+            { id: 'o3-mini', name: 'o3-mini Reasoning', isFree: false, tag: 'STEM Reasoning' }
+        ],
         currentModel: 'gpt-4o',
+        allowCustomModel: false,
+        customModel: '',
         apiKey: '',
         latency: '88ms',
         throughput: '120 t/s',
@@ -78,8 +149,17 @@ export const DEFAULT_PROVIDERS = {
         id: 'anthropic',
         name: 'Anthropic Claude',
         tagline: 'Precise code refactoring & docstrings',
-        models: ['claude-3-5-sonnet-20241022', 'claude-3-5-haiku-20241022'],
+        category: 'frontier',
+        isFreeTier: false,
+        tierBadge: 'Frontier BYOK',
+        freeTierNote: 'Requires Anthropic console API key with paid balance.',
+        models: [
+            { id: 'claude-3-5-sonnet-20241022', name: 'Claude 3.5 Sonnet', isFree: false, tag: 'Flagship Coding' },
+            { id: 'claude-3-5-haiku-20241022', name: 'Claude 3.5 Haiku', isFree: false, tag: 'Instant Speed' }
+        ],
         currentModel: 'claude-3-5-sonnet-20241022',
+        allowCustomModel: false,
+        customModel: '',
         apiKey: '',
         latency: '62ms',
         throughput: '150 t/s',
@@ -90,23 +170,6 @@ export const DEFAULT_PROVIDERS = {
         keyFormatPrefix: 'sk-ant-',
         docsUrl: 'https://console.anthropic.com/settings/keys',
         description: 'World-class reasoning for complex architectural diffs and git resolutions.'
-    },
-    gemini: {
-        id: 'gemini',
-        name: 'Google Gemini',
-        tagline: 'Massive 2M token context window',
-        models: ['gemini-2.0-flash', 'gemini-1.5-pro'],
-        currentModel: 'gemini-2.0-flash',
-        apiKey: '',
-        latency: '24ms',
-        throughput: '340 t/s',
-        status: 'configured',
-        badge: 'Gemini 2.0',
-        color: '#fb923c',
-        icon: '💎',
-        keyFormatPrefix: 'AIza',
-        docsUrl: 'https://aistudio.google.com/app/apikey',
-        description: 'Ultra-low latency with massive context windows for full-repo indexation.'
     }
 };
 
@@ -115,10 +178,33 @@ const LLMProviderContext = createContext(null);
 export function LLMProvider({ children }) {
     const [providers, setProviders] = useState(() => {
         try {
-            const saved = localStorage.getItem(STORAGE_KEY);
+            // Check v2 storage first, then fallback to v1 migration
+            const saved = localStorage.getItem(STORAGE_KEY) || localStorage.getItem(LEGACY_STORAGE_KEY);
             if (saved) {
                 const parsed = JSON.parse(saved);
-                return { ...DEFAULT_PROVIDERS, ...parsed.providers };
+                const savedProviders = parsed?.providers || {};
+                const merged = {};
+
+                Object.entries(DEFAULT_PROVIDERS).forEach(([id, defaultP]) => {
+                    const savedP = savedProviders[id] || {};
+                    // If the saved model was the old openrouter claude default, migrate to the free model
+                    let initialModel = savedP.currentModel || defaultP.currentModel;
+                    if (id === 'openrouter' && initialModel === 'anthropic/claude-3.5-sonnet') {
+                        initialModel = defaultP.currentModel;
+                    }
+
+                    merged[id] = {
+                        ...defaultP,
+                        apiKey: savedP.apiKey !== undefined ? savedP.apiKey : defaultP.apiKey,
+                        awsAccessKey: savedP.awsAccessKey !== undefined ? savedP.awsAccessKey : defaultP.awsAccessKey,
+                        awsSecretKey: savedP.awsSecretKey !== undefined ? savedP.awsSecretKey : defaultP.awsSecretKey,
+                        awsRegion: savedP.awsRegion !== undefined ? savedP.awsRegion : defaultP.awsRegion,
+                        customModel: savedP.customModel || '',
+                        currentModel: initialModel,
+                        isConfigured: Boolean(savedP.apiKey || savedP.awsSecretKey || defaultP.apiKey)
+                    };
+                });
+                return merged;
             }
         } catch {
             // fallback
@@ -128,7 +214,7 @@ export function LLMProvider({ children }) {
 
     const [activeProviderId, setActiveProviderId] = useState(() => {
         try {
-            const saved = localStorage.getItem(STORAGE_KEY);
+            const saved = localStorage.getItem(STORAGE_KEY) || localStorage.getItem(LEGACY_STORAGE_KEY);
             if (saved) {
                 const parsed = JSON.parse(saved);
                 if (parsed.activeProviderId && DEFAULT_PROVIDERS[parsed.activeProviderId]) {
@@ -183,6 +269,32 @@ export function LLMProvider({ children }) {
         });
     }, []);
 
+    const setCustomModelForProvider = useCallback((providerId, customModelSlug) => {
+        setProviders(prev => {
+            if (!prev[providerId]) return prev;
+            const trimmed = (customModelSlug || '').trim();
+            return {
+                ...prev,
+                [providerId]: {
+                    ...prev[providerId],
+                    customModel: trimmed,
+                    currentModel: trimmed || prev[providerId].models[0]?.id || prev[providerId].currentModel
+                }
+            };
+        });
+    }, []);
+
+    const getModelDisplayName = useCallback((providerId, modelId) => {
+        const p = providers[providerId] || DEFAULT_PROVIDERS[providerId];
+        if (!p) return modelId;
+        const found = p.models.find(m => (typeof m === 'string' ? m : m.id) === modelId);
+        if (found) {
+            return typeof found === 'string' ? found : found.name;
+        }
+        // Custom or slug model
+        return modelId.split('/')[1] || modelId;
+    }, [providers]);
+
     const testProvider = useCallback(async (providerId) => {
         setTestingId(providerId);
         // Simulate real latency ping & validation test
@@ -204,6 +316,8 @@ export function LLMProvider({ children }) {
         setActiveProviderId,
         updateProviderKey,
         setModelForProvider,
+        setCustomModelForProvider,
+        getModelDisplayName,
         testProvider,
         testingId,
         isConfigured: (id) => Boolean(providers[id]?.apiKey || providers[id]?.awsSecretKey)
@@ -221,3 +335,4 @@ export function useLLM() {
     if (!ctx) throw new Error('useLLM must be used within an LLMProvider');
     return ctx;
 }
+

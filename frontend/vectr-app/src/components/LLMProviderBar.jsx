@@ -69,13 +69,18 @@ export default function LLMProviderBar() {
                         >
                             <div>
                                 <div className="flex items-center justify-between mb-1.5">
-                                    <div className="flex items-center gap-1.5">
+                                    <div className="flex items-center gap-1.5 min-w-0">
                                         <span className={`${isActive ? 'text-amber-400' : 'text-[#888891]'}`}>
                                             <ProviderIcon providerId={p.id} className="w-3.5 h-3.5" />
                                         </span>
                                         <span className={`text-xs font-semibold truncate ${isActive ? 'text-white font-bold' : 'text-[#e0e0e0]'}`}>
                                             {p.name.split(' ')[0]}
                                         </span>
+                                        {p.isFreeTier && (
+                                            <span className="text-[8px] font-mono px-1 py-0.1 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 font-bold shrink-0">
+                                                FREE
+                                            </span>
+                                        )}
                                     </div>
                                     <span className="flex h-1.5 w-1.5 relative">
                                         <span className={`inline-flex rounded-full h-1.5 w-1.5 ${hasKey || p.status === 'online' ? 'bg-[#22c55e]' : 'bg-zinc-600'}`} />
