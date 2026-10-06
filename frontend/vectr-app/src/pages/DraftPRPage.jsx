@@ -7,6 +7,7 @@ import { ROUTES } from '../constants';
 import { useToast } from '../components/Toast';
 import NovaChat from '../components/NovaChat';
 import PRReadinessGrader from '../components/PRReadinessGrader';
+import ActionButton from '../components/ui/ActionButton';
 import { contributionAPI, novaAPI, progressAPI } from '../services/api';
 
 export default function DraftPRPage() {
@@ -297,15 +298,16 @@ export default function DraftPRPage() {
                 </div>
                 <div className="flex-1" />
                 <div className="flex items-center gap-4">
-                    <button
-                        onClick={handleSendPR}
-                        disabled={isLocked}
-                        className="btn-primary text-sm"
-                        style={!sent ? { animation: 'pulse-glow 2s infinite' } : {}}
+                    <ActionButton
                         id="send-pr-btn"
-                    >
-                        {sent ? '✓ PR Sent!' : sending ? <><span className="spinner"></span> Sending...</> : 'Send PR'}
-                    </button>
+                        label="Send PR"
+                        pendingLabel="Submitting"
+                        successLabel="PR Sent!"
+                        variant="primary"
+                        size="md"
+                        disabled={isLocked}
+                        onAction={handleSendPR}
+                    />
                 </div>
             </header>
 
@@ -414,21 +416,22 @@ export default function DraftPRPage() {
                                         >
                                             Cancel
                                         </button>
-                                        <button
-                                            onClick={handleSavePR}
-                                            disabled={isSavingPR || isLocked}
-                                            className="text-xs px-3 py-1.5 rounded-lg font-medium transition-all disabled:opacity-50 flex items-center gap-1.5"
-                                            style={{ background: 'rgba(74,222,128,0.15)', border: '1px solid rgba(74,222,128,0.3)', color: '#4ade80' }}
-                                        >
-                                            {isSavingPR ? <span className="spinner small"></span> : (
+                                        <ActionButton
+                                            label="Save"
+                                            pendingLabel="Saving"
+                                            successLabel="Saved"
+                                            variant="secondary"
+                                            size="sm"
+                                            disabled={isLocked}
+                                            onAction={handleSavePR}
+                                            icon={
                                                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                                                     <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path>
                                                     <polyline points="17 21 17 13 7 13 7 21"></polyline>
                                                     <polyline points="7 3 7 8 15 8"></polyline>
                                                 </svg>
-                                            )}
-                                            Save
-                                        </button>
+                                            }
+                                        />
                                     </>
                                 ) : (
                                     <button
