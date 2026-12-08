@@ -5,6 +5,8 @@
 
 // ─── Route Paths ────────────────────────────────────────────────────
 export const ROUTES = {
+    HOME: '/',
+    EXPLORE: '/explore',
     LOGIN: '/login',
     PAT: '/pat',
     DASHBOARD: '/dashboard',
@@ -12,6 +14,7 @@ export const ROUTES = {
     ISSUE: '/issue/:org/:repo/:issueNumber',
     DRAFT_PR: '/draft-pr/:org/:repo/:issueNumber',
     SETTINGS: '/settings',
+    GROWTH: '/growth',
 };
 
 export const buildIssuePath = (org, repo, num) => `/issue/${org}/${repo}/${num}`;

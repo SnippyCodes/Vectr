@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { signInWithPopup, signInWithRedirect, getRedirectResult } from 'firebase/auth';
 import { auth, googleProvider, githubProvider } from '../config/firebaseConfig';
 import { useAuth } from '../context/AuthContext';
@@ -8,9 +8,12 @@ import { ROUTES, EXPERIENCE_LEVELS } from '../constants';
 import { useToast } from '../components/Toast';
 import VectrBrand from '../components/VectrBrand';
 import FeaturesSection from '../components/FeaturesSection';
+import { peekPendingRepoRedirect, trackEvent } from '../lib/analytics';
 
 export default function LoginPage() {
-    const [isSignup, setIsSignup] = useState(false);
+    const location = useLocation();
+    const isSignupDefault = new URLSearchParams(location.search).get('mode') === 'signup';
+    const [isSignup, setIsSignup] = useState(isSignupDefault);
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
     const [level, setLevel] = useState(EXPERIENCE_LEVELS[0].value);
@@ -35,9 +38,15 @@ export default function LoginPage() {
                         authType: 'oauth',
                         token: data.access_token,
                         experienceLevel: data.experience_level,
+                        isFounder: !!data.is_founder,
                     });
+                    trackEvent('login_completed', { method: 'oauth_redirect', has_pat: data.has_pat });
                     showToast('Signed in successfully', 'success');
-                    navigate(data.has_pat ? ROUTES.DASHBOARD : ROUTES.PAT);
+                    const pendingRepo = peekPendingRepoRedirect();
+                    const dest = data.has_pat
+                        ? (pendingRepo ? `${ROUTES.CONTRIBUTE}?repo=${encodeURIComponent(pendingRepo)}` : ROUTES.DASHBOARD)
+                        : ROUTES.PAT;
+                    navigate(dest);
                 }
             })
             .catch((err) => {
@@ -58,9 +67,15 @@ export default function LoginPage() {
                 authType,
                 token: data.access_token,
                 experienceLevel: data.experience_level,
+                isFounder: !!data.is_founder,
             });
+            trackEvent('login_completed', { method: authType, has_pat: data.has_pat });
             showToast(`Signed in with ${label} successfully`, 'success');
-            navigate(data.has_pat ? ROUTES.DASHBOARD : ROUTES.PAT);
+            const pendingRepo = peekPendingRepoRedirect();
+            const dest = data.has_pat
+                ? (pendingRepo ? `${ROUTES.CONTRIBUTE}?repo=${encodeURIComponent(pendingRepo)}` : ROUTES.DASHBOARD)
+                : ROUTES.PAT;
+            navigate(dest);
         } catch (err) {
             if (err.code === 'auth/popup-blocked' || err.message?.includes('popup-blocked')) {
                 try {
@@ -95,7 +110,9 @@ export default function LoginPage() {
                     authType: 'email',
                     token: data.access_token,
                     experienceLevel: data.experience_level || level,
+                    isFounder: !!data.is_founder,
                 });
+                trackEvent('signup_completed', { method: 'email', experience_level: level });
                 showToast('Account created! Now set up your GitHub PAT.', 'success');
                 navigate(ROUTES.PAT);
             } else {
@@ -106,9 +123,15 @@ export default function LoginPage() {
                     authType: 'email',
                     token: data.access_token,
                     experienceLevel: data.experience_level || 'Intermediate',
+                    isFounder: !!data.is_founder,
                 });
+                trackEvent('login_completed', { method: 'email', has_pat: data.has_pat });
                 showToast(data.has_pat ? 'Welcome back!' : 'Welcome back! Please connect your GitHub PAT.', 'success');
-                navigate(data.has_pat ? ROUTES.DASHBOARD : ROUTES.PAT);
+                const pendingRepo = peekPendingRepoRedirect();
+                const dest = data.has_pat
+                    ? (pendingRepo ? `${ROUTES.CONTRIBUTE}?repo=${encodeURIComponent(pendingRepo)}` : ROUTES.DASHBOARD)
+                    : ROUTES.PAT;
+                navigate(dest);
             }
         } catch (err) {
             setError(err.message || 'Authentication failed. Please check your credentials.');
@@ -132,8 +155,7 @@ export default function LoginPage() {
                         {isSignup ? 'Get started!' : 'Welcome back!'}
                     </h1>
                     <p className="login-subtitle">
-                        We empower developers and technical teams to create,
-                        simulate, and manage AI-driven workflows visually
+                        Discover high-opportunity GitHub issues, get an AI codebase roadmap, and ship cleaner pull requests faster.
                     </p>
 
                     {error && <div className="login-error">{error}</div>}

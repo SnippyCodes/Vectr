@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { contributionAPI, repoAPI } from '../services/api';
 import { ROUTES, FLOW_STEPS, SUPPORTED_LANGUAGES, buildIssuePath } from '../constants';
@@ -8,6 +8,7 @@ import NovaChat from '../components/NovaChat';
 import { ListSkeleton } from '../components/Skeleton';
 import LanguageIcon from '../components/LanguageIcon';
 import VectrBrand from '../components/VectrBrand';
+import { consumePendingRepoRedirect, isValidRepoSlug, peekPendingRepoRedirect, trackEvent } from '../lib/analytics';
 
 const FALLBACK_ORGS = [
     { name: 'facebook', description: 'Meta Open Source projects and libraries', avatar_url: 'https://avatars.githubusercontent.com/u/69631', url: 'https://github.com/facebook' },
@@ -20,6 +21,7 @@ const FALLBACK_ORGS = [
 
 export default function ContributePage() {
     const { user } = useAuth();
+    const location = useLocation();
     const navigate = useNavigate();
     const { showToast } = useToast();
 
@@ -46,6 +48,35 @@ export default function ContributePage() {
         if (!user?.email) return;
         setLoading(true);
         setError('');
+
+        const queryRepo = new URLSearchParams(location.search).get('repo');
+        const targetRepoSlug = isValidRepoSlug(queryRepo) ? queryRepo.trim() : peekPendingRepoRedirect();
+        if (isValidRepoSlug(targetRepoSlug)) {
+            const [orgName, repoName] = targetRepoSlug.split('/');
+            try {
+                const data = await repoAPI.getRepoIssues(orgName, repoName);
+                consumePendingRepoRedirect();
+                const orgObj = { name: orgName, description: '', avatar_url: '', url: `https://github.com/${orgName}` };
+                const repoObj = { name: repoName, full_name: targetRepoSlug, description: '' };
+                setOrgs([orgObj]);
+                setSelectedOrg(orgObj);
+                setRepos([repoObj]);
+                setSelectedRepo(repoObj);
+                setIssues(data.issues || []);
+                setShowLangModal(false);
+                setShowOrgModal(false);
+                setStep(FLOW_STEPS.BROWSE);
+                setLoading(false);
+                return;
+            } catch (err) {
+                if (err.message && err.message.toLowerCase().includes('pat')) {
+                    showToast('Please set your GitHub Personal Access Token to open that repository.', 'error');
+                    navigate(ROUTES.PAT);
+                    return;
+                }
+            }
+        }
+
         try {
             const data = await contributionAPI.start();
             if (data.next_step === FLOW_STEPS.SELECT_LANGUAGE) {
@@ -70,7 +101,7 @@ export default function ContributePage() {
         } finally {
             setLoading(false);
         }
-    }, [user?.email, navigate, showToast]);
+    }, [user?.email, location.search, navigate, showToast]);
 
     useEffect(() => { 
         initFlow(); 
@@ -184,6 +215,7 @@ export default function ContributePage() {
     };
 
     const handleIssueSelect = (issue) => {
+        trackEvent('issue_explored', { repo: `${selectedOrg.name}/${selectedRepo.name}`, issue_number: issue.number });
         navigate(buildIssuePath(selectedOrg.name, selectedRepo.name, issue.number), {
             state: { issue, repoName: `${selectedOrg.name}/${selectedRepo.name}`, issues }
         });

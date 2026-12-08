@@ -120,6 +120,16 @@ export default function Sidebar({ collapsed, setCollapsed }) {
                         </svg>
                         {!collapsed && <span>Settings</span>}
                     </NavLink>
+
+                    {user?.isFounder && (
+                        <NavLink to={ROUTES.GROWTH} className={({ isActive }) => navLinkClass(isActive)}>
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                                <polyline points="23 6 13.5 15.5 8.5 10.5 1 18" />
+                                <polyline points="17 6 23 6 23 12" />
+                            </svg>
+                            {!collapsed && <span>Growth & Traffic</span>}
+                        </NavLink>
+                    )}
                 </div>
             </div>
 

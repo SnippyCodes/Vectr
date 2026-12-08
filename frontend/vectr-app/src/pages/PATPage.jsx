@@ -5,6 +5,7 @@ import { patAPI } from '../services/api';
 import { PAT_SCOPES, PAT_TUTORIAL_STEPS, ROUTES } from '../constants';
 import { useToast } from '../components/Toast';
 import VectrBrand from '../components/VectrBrand';
+import { peekPendingRepoRedirect, trackEvent } from '../lib/analytics';
 
 export default function PATPage() {
     const [pat, setPat] = useState('');
@@ -46,8 +47,11 @@ export default function PATPage() {
         try {
             const data = await patAPI.validate(trimmed);
             updateUser({ hasPat: true, githubUsername: data.github_username });
+            trackEvent('pat_connected', { github_username: data.github_username });
             showToast(`PAT validated! Connected as ${data.github_username}`, 'success');
-            setTimeout(() => navigate(ROUTES.DASHBOARD), 500);
+            const pendingRepo = peekPendingRepoRedirect();
+            const target = pendingRepo ? `${ROUTES.CONTRIBUTE}?repo=${encodeURIComponent(pendingRepo)}` : ROUTES.DASHBOARD;
+            setTimeout(() => navigate(target), 500);
         } catch (err) {
             setError(err.message || 'Failed to validate PAT. Please check your token permissions and try again.');
         } finally {
@@ -56,6 +60,7 @@ export default function PATPage() {
     };
 
     const handleSkip = () => {
+        trackEvent('pat_skipped');
         showToast('Entering in read-only mode. You can set up your PAT anytime in Settings.', 'info');
         navigate(ROUTES.DASHBOARD);
     };

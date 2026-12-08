@@ -6,6 +6,7 @@ import { useToast } from '../components/Toast';
 import { EXPERIENCE_LEVELS, PAT_SCOPES, PAT_TUTORIAL_STEPS, ROUTES } from '../constants';
 import VectrBrand from '../components/VectrBrand';
 import LLMKeyVaultSection from '../components/LLMKeyVaultSection';
+import { isValidRepoSlug, trackEvent } from '../lib/analytics';
 
 export default function SettingsPage() {
     const { user, updateUser, logout } = useAuth();
@@ -15,6 +16,7 @@ export default function SettingsPage() {
     const [updatingExp, setUpdatingExp] = useState(false);
     const [copiedScope, setCopiedScope] = useState('');
     const [selectedImage, setSelectedImage] = useState(null);
+    const [badgeRepo, setBadgeRepo] = useState('owner/repo');
 
     const handleExperienceChange = async (e) => {
         const newLevel = e.target.value;
@@ -211,6 +213,43 @@ export default function SettingsPage() {
                             </button>
                         ))}
                     </div>
+                </div>
+            </div>
+
+            {/* Maintainer Badge Card */}
+            <div className="cockpit-panel p-6 space-y-3">
+                <h2 className="text-sm font-bold font-mono uppercase text-white flex items-center gap-2 border-b border-[#262626] pb-3">
+                    <span className="w-2 h-2 rounded-[1px] bg-[#e0681a]" />
+                    Maintainer &ldquo;Open in Vectr&rdquo; Badge
+                </h2>
+                <p className="text-xs font-mono text-[#888888]">
+                    Add this badge to CONTRIBUTING.md so contributors jump directly to your repo&apos;s guided issues.
+                </p>
+                <div className="flex flex-col sm:flex-row gap-2">
+                    <input
+                        type="text"
+                        value={badgeRepo}
+                        onChange={(e) => setBadgeRepo(e.target.value)}
+                        placeholder="owner/repo"
+                        className="bg-[#121212] border border-[#262626] rounded-[4px] px-3 py-1.5 text-xs font-mono text-white flex-1 focus:outline-none focus:border-[#e0681a]"
+                    />
+                    <button
+                        type="button"
+                        onClick={async () => {
+                            const slug = isValidRepoSlug(badgeRepo) ? badgeRepo.trim() : 'owner/repo';
+                            const md = `[![Open in Vectr](https://img.shields.io/badge/Open_in-Vectr-f59e0b?style=for-the-badge)](https://vectropensource.me/?repo=${encodeURIComponent(slug)}&utm_source=github_badge)`;
+                            try {
+                                await navigator.clipboard.writeText(md);
+                                trackEvent('badge_copied', { repo: slug, source: 'settings' });
+                                showToast('Maintainer badge Markdown copied!', 'success');
+                            } catch {
+                                showToast('Copy failed — copy manually.', 'warning');
+                            }
+                        }}
+                        className="btn-secondary text-xs px-3.5 py-1.5 whitespace-nowrap"
+                    >
+                        Copy Markdown
+                    </button>
                 </div>
             </div>
 

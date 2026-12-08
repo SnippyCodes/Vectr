@@ -8,6 +8,7 @@ import { useToast } from '../components/Toast';
 import NovaChat from '../components/NovaChat';
 import PRReadinessGrader from '../components/PRReadinessGrader';
 import { contributionAPI, novaAPI, progressAPI } from '../services/api';
+import { trackEvent } from '../lib/analytics';
 
 export default function DraftPRPage() {
     const { org, repo, issueNumber } = useParams();
@@ -269,12 +270,24 @@ export default function DraftPRPage() {
         try {
             await contributionAPI.submitPR(repoName, issueNumber, prTitle, prBody);
             setSent(true);
+            trackEvent('pr_submitted', { repo: repoName, issue_number: parseInt(issueNumber, 10) });
             showToast('Pull Request submitted successfully!', 'success');
             setTimeout(() => navigate(ROUTES.DASHBOARD), 2000);
         } catch (err) {
             showToast(err.message || 'Failed to submit PR', 'error');
         } finally {
             setSending(false);
+        }
+    };
+
+    const handleSharePR = async () => {
+        const snippet = `Drafted a fix for ${repoName} #${issueNumber} (${prTitle}) using Vectr -> https://vectropensource.me/?repo=${encodeURIComponent(repoName)}&utm_source=pr_share`;
+        try {
+            await navigator.clipboard.writeText(snippet);
+            trackEvent('pr_share_copied', { repo: repoName, issue_number: parseInt(issueNumber, 10) });
+            showToast('Share snippet copied to clipboard!', 'success');
+        } catch {
+            showToast('Copy failed — copy the PR URL manually.', 'warning');
         }
     };
 
@@ -295,6 +308,13 @@ export default function DraftPRPage() {
                 </div>
                 <div className="flex-1" />
                 <div className="flex items-center gap-3 shrink-0">
+                    <button
+                        type="button"
+                        onClick={handleSharePR}
+                        className="btn-secondary text-sm inline-flex items-center gap-2 whitespace-nowrap"
+                    >
+                        Share PR
+                    </button>
                     <button
                         type="button"
                         id="send-pr-btn"
@@ -520,6 +540,7 @@ export default function DraftPRPage() {
                         activeIssueNumber={issueNumber}
                         externalMessages={chatMessages}
                         setExternalMessages={setChatMessages}
+                        userEmail={user?.email}
                         onPRUpdate={handlePRUpdate}
                         prContext={{ 
                             pr_title: prTitle, 

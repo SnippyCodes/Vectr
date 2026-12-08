@@ -12,7 +12,7 @@ export default function FeaturesSection() {
         {
             title: "AI-Powered Issue Discovery",
             description:
-                "Find the perfect open source issues matched to your skill level using Amazon Nova AI.",
+                "Find low-congestion open source issues matched to your skill level using Vectr AI.",
             skeleton: <SkeletonOne />,
             className:
                 "col-span-1 lg:col-span-4 border-b lg:border-r border-[#1e1e1e]",

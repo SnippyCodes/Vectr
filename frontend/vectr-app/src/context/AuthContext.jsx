@@ -1,5 +1,6 @@
 import { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import { STORAGE_KEYS, ROUTES } from '../constants';
+import { STORAGE_KEYS } from '../constants';
+import { identifyUser, resetAnalytics } from '../lib/analytics';
 
 /**
  * Auth Context — manages user session state with localStorage persistence.
@@ -43,6 +44,7 @@ export function AuthProvider({ children }) {
     }, []);
 
     const login = useCallback((userData) => {
+        identifyUser(userData.email, { experienceLevel: userData.experienceLevel || 'Intermediate' });
         setUser({
             email: userData.email,
             hasPat: userData.hasPat || false,
@@ -50,11 +52,13 @@ export function AuthProvider({ children }) {
             token: userData.token || null,
             githubUsername: userData.githubUsername || null,
             experienceLevel: userData.experienceLevel || 'Intermediate',
+            isFounder: !!userData.isFounder,
             loginAt: new Date().toISOString(),
         });
     }, []);
 
     const logout = useCallback(() => {
+        resetAnalytics();
         setUser(null);
         localStorage.removeItem(STORAGE_KEYS.USER);
     }, []);

@@ -210,4 +210,17 @@ export const progressAPI = {
     save: (payload) => api.post('/progress/', payload).then((r) => r.data),
 };
 
+// ═══════════════════════════════════════════════════════════════════
+//  PUBLIC EXPLORER & FOUNDER GROWTH
+// ═══════════════════════════════════════════════════════════════════
+export const publicAPI = {
+    featured: () => api.get('/public/featured').then((r) => r.data),
+    preview: (org, repo) =>
+        api.get(`/public/preview/${encodeURIComponent(org)}/${encodeURIComponent(repo)}`).then((r) => r.data),
+};
+
+export const growthAPI = {
+    metrics: () => api.get('/admin/growth-metrics').then((r) => r.data),
+};
+
 export default api;
