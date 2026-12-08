@@ -334,3 +334,10 @@ def test_google_login_verifies_firebase_jwt_without_firebase_api_key(client, mon
     body = res.json()
     assert body["email"] == "oauthuser@example.com"
     assert body["access_token"]
+
+
+def test_sqlalchemy_postgres_url_uses_psycopg2_driver():
+    from sqlalchemy import create_engine
+
+    engine_pg = create_engine("postgresql+psycopg2://user:pass@localhost/neondb?sslmode=require")
+    assert engine_pg.dialect.driver == "psycopg2"
