@@ -23,10 +23,10 @@ echo "[$(date)] Backup uploaded: backup_${TIMESTAMP}.sql.gz"
 CUTOFF=$(date -d "-${KEEP_DAYS} days" +%Y%m%d 2>/dev/null || date -v-${KEEP_DAYS}d +%Y%m%d)
 aws s3 ls "s3://${BUCKET}/postgres/" \
   | awk '{print $4}' \
-  | grep "^backup_" \
+  | { grep "^backup_" || true; } \
   | while read -r file; do
-      file_date=$(echo "$file" | grep -oP '^\d{8}')
-      if [[ "$file_date" < "$CUTOFF" ]]; then
+      file_date=$(echo "$file" | sed -n 's/^backup_\([0-9]\{8\}\)_.*/\1/p')
+      if [[ -n "$file_date" && "$file_date" < "$CUTOFF" ]]; then
         aws s3 rm "s3://${BUCKET}/postgres/${file}"
         echo "[$(date)] Removed old backup: ${file}"
       fi
