@@ -44,9 +44,10 @@ origins = [
 app.add_middleware(
     CORSMiddleware,
     allow_origins=origins,
+    allow_origin_regex=r"^https://vectr-[a-z0-9-]+-aaryans-projects-[a-z0-9]+\.vercel\.app$",
     allow_credentials=True,
-    allow_methods=["*"],  
-    allow_headers=["*"],  
+    allow_methods=["*"],
+    allow_headers=["*"],
 )
 
 #Plugin in the routers

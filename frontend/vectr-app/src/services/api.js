@@ -1,8 +1,12 @@
 import axios from 'axios';
 import { STORAGE_KEYS } from '../constants';
 
+const isLocalBrowser =
+    typeof window !== 'undefined' &&
+    (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+
 const api = axios.create({
-    baseURL: import.meta.env.VITE_API_URL || 'http://localhost:8000',
+    baseURL: import.meta.env.VITE_API_URL || (isLocalBrowser ? 'http://localhost:8000' : 'https://vectr-api.onrender.com'),
     timeout: 60000,
     headers: { 'Content-Type': 'application/json' },
 });
