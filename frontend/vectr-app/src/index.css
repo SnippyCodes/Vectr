@@ -96,12 +96,6 @@
     box-shadow: none;
   }
 
-  .cockpit-well {
-    background: rgba(255, 255, 255, 0.025);
-    border: 1px solid rgba(255, 255, 255, 0.06);
-    border-radius: 10px;
-  }
-
   .cockpit-btn-orange {
     background: #f59e0b;
     color: #0c0c0c;
@@ -133,26 +127,6 @@
     color: #ffffff;
     transform: none !important;
     box-shadow: none !important;
-  }
-
-  .cockpit-tab-active {
-    background: #222228;
-    border: 1px solid rgba(255, 255, 255, 0.14);
-    color: #ffffff;
-    border-radius: 9999px;
-    box-shadow: none !important;
-  }
-
-  .cockpit-tab-inactive {
-    background: transparent;
-    border: 1px solid transparent;
-    color: #7a7a7a;
-    border-radius: 9999px;
-  }
-  .cockpit-tab-inactive:hover {
-    border-color: transparent;
-    color: #ffffff;
-    background: rgba(255, 255, 255, 0.04);
   }
 
   .glass-card {

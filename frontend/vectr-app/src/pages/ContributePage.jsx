@@ -47,7 +47,7 @@ export default function ContributePage() {
         setLoading(true);
         setError('');
         try {
-            const data = await contributionAPI.start(user.email);
+            const data = await contributionAPI.start();
             if (data.next_step === FLOW_STEPS.SELECT_LANGUAGE) {
                 setLanguages(data.languages?.length ? data.languages : SUPPORTED_LANGUAGES);
                 setShowLangModal(true);
@@ -82,7 +82,7 @@ export default function ContributePage() {
         setSelectingLang(true);
         setError('');
         try {
-            const data = await contributionAPI.start(user?.email, lang === 'All' ? null : lang);
+            const data = await contributionAPI.start(lang === 'All' ? null : lang);
             const orgList = (data?.organizations && data.organizations.length > 0)
                 ? data.organizations
                 : FALLBACK_ORGS;
@@ -119,7 +119,7 @@ export default function ContributePage() {
         setSelectingOrg(true);
         setError('');
         try {
-            const data = await repoAPI.getOrgRepos(org.name, user?.email, selectedLang === 'All' ? null : selectedLang);
+            const data = await repoAPI.getOrgRepos(org.name, selectedLang === 'All' ? null : selectedLang);
             setRepos(data?.repos || []);
             
             await new Promise(resolve => setTimeout(resolve, 350));
@@ -145,7 +145,7 @@ export default function ContributePage() {
         setIssues([]);
         setLoading(true);
         try {
-            const data = await repoAPI.getRepoIssues(selectedOrg.name, repo.name, user.email);
+            const data = await repoAPI.getRepoIssues(selectedOrg.name, repo.name);
             setIssues(data.issues || []);
         } catch (err) {
             setError(err.message || 'Failed to fetch issues');

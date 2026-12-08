@@ -13,8 +13,6 @@
     "@react-bits": "https://reactbits.dev/r/{name}.json"
   },
   "dependencies": {
-    "@radix-ui/react-tabs": "^1.1.21",
-    "@tabler/icons-react": "^3.48.0",
     "axios": "^1.13.6",
     "clsx": "^2.1.1",
     "dotted-map": "^3.1.0",

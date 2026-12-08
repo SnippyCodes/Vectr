@@ -6,7 +6,6 @@ import { useAuth } from '../context/AuthContext';
 import { authAPI } from '../services/api';
 import { ROUTES, EXPERIENCE_LEVELS } from '../constants';
 import { useToast } from '../components/Toast';
-import VectrLogo from '../components/VectrLogo';
 import VectrBrand from '../components/VectrBrand';
 import FeaturesSection from '../components/FeaturesSection';
 
@@ -25,103 +24,57 @@ export default function LoginPage() {
 
     // Check for redirect result on mount (fallback when popup is blocked)
     useEffect(() => {
-        getRedirectResult(auth).then(async (result) => {
-            if (result?.user) {
-                const token = await result.user.getIdToken();
-                let data;
-                try {
-                    data = await authAPI.googleLogin(token);
-                } catch {
-                    data = { email: result.user.email, has_pat: false, experience_level: 'Intermediate' };
+        getRedirectResult(auth)
+            .then(async (result) => {
+                if (result?.user) {
+                    const firebaseToken = await result.user.getIdToken();
+                    const data = await authAPI.googleLogin(firebaseToken);
+                    login({
+                        email: data.email,
+                        hasPat: data.has_pat,
+                        authType: 'oauth',
+                        token: data.access_token,
+                        experienceLevel: data.experience_level,
+                    });
+                    showToast('Signed in successfully', 'success');
+                    navigate(data.has_pat ? ROUTES.DASHBOARD : ROUTES.PAT);
                 }
-                login({
-                    email: data.email,
-                    hasPat: data.has_pat,
-                    authType: 'oauth',
-                    token,
-                    experienceLevel: data.experience_level,
-                });
-                showToast('Signed in successfully', 'success');
-                navigate(ROUTES.PAT);
-            }
-        }).catch(err => {
-            console.error("Auth redirect error:", err);
-        });
+            })
+            .catch((err) => {
+                setError(err?.message || 'OAuth redirect sign-in failed.');
+            });
     }, [login, navigate, showToast]);
 
-    const handleGoogleLogin = async () => {
+    const handleOAuthLogin = async (provider, authType, loadingSetter, label) => {
         setError('');
-        setGoogleLoading(true);
+        loadingSetter(true);
         try {
-            const result = await signInWithPopup(auth, googleProvider);
-            const token = await result.user.getIdToken();
-            let data;
-            try {
-                data = await authAPI.googleLogin(token);
-            } catch {
-                data = { email: result.user.email, has_pat: false, experience_level: 'Intermediate' };
-            }
+            const result = await signInWithPopup(auth, provider);
+            const firebaseToken = await result.user.getIdToken();
+            const data = await authAPI.googleLogin(firebaseToken);
             login({
                 email: data.email,
                 hasPat: data.has_pat,
-                authType: 'google',
-                token,
+                authType,
+                token: data.access_token,
                 experienceLevel: data.experience_level,
             });
-            showToast('Signed in successfully', 'success');
-            navigate(ROUTES.PAT);
+            showToast(`Signed in with ${label} successfully`, 'success');
+            navigate(data.has_pat ? ROUTES.DASHBOARD : ROUTES.PAT);
         } catch (err) {
             if (err.code === 'auth/popup-blocked' || err.message?.includes('popup-blocked')) {
                 try {
                     showToast('Popup blocked by browser. Redirecting to sign in...', 'info');
-                    await signInWithRedirect(auth, googleProvider);
+                    await signInWithRedirect(auth, provider);
                     return;
                 } catch {
                     setError('Browser blocked the popup. Please allow popups or use Email/Password sign in.');
                 }
             } else {
-                setError(err.message || 'Google sign-in failed. Please try again.');
+                setError(err.message || `${label} sign-in failed. Please try again.`);
             }
         } finally {
-            setGoogleLoading(false);
-        }
-    };
-
-    const handleGithubLogin = async () => {
-        setError('');
-        setGithubLoading(true);
-        try {
-            const result = await signInWithPopup(auth, githubProvider);
-            const token = await result.user.getIdToken();
-            let data;
-            try {
-                data = await authAPI.googleLogin(token);
-            } catch {
-                data = { email: result.user.email, has_pat: false, experience_level: 'Intermediate' };
-            }
-            login({
-                email: data.email,
-                hasPat: data.has_pat,
-                authType: 'github',
-                token,
-                experienceLevel: data.experience_level,
-            });
-            showToast('Signed in with GitHub successfully', 'success');
-            navigate(ROUTES.PAT);
-        } catch (err) {
-            if (err.code === 'auth/popup-blocked' || err.message?.includes('popup-blocked')) {
-                try {
-                    showToast('Popup blocked by browser. Redirecting to sign in...', 'info');
-                    await signInWithRedirect(auth, githubProvider);
-                    return;
-                } catch {
-                    setError('Browser blocked the popup. Please allow popups or use Email/Password sign in.');
-                }
-            } else {
-                setError(err.message || 'GitHub sign-in failed. Please try again.');
-            }
-        } finally {
-            setGithubLoading(false);
+            loadingSetter(false);
         }
     };
 
@@ -135,25 +88,27 @@ export default function LoginPage() {
         setLoading(true);
         try {
             if (isSignup) {
-                try {
-                    await authAPI.emailSignup(email, password, level);
-                } catch (signupErr) {
-                    console.warn("Backend signup sync offline, continuing locally:", signupErr);
-                }
-                login({ email, hasPat: false, authType: 'email', experienceLevel: level });
+                const data = await authAPI.emailSignup(email.trim(), password, level);
+                login({
+                    email: data.email,
+                    hasPat: data.has_pat,
+                    authType: 'email',
+                    token: data.access_token,
+                    experienceLevel: data.experience_level || level,
+                });
                 showToast('Account created! Now set up your GitHub PAT.', 'success');
                 navigate(ROUTES.PAT);
             } else {
-                let data;
-                try {
-                    data = await authAPI.emailLogin(email, password);
-                } catch (loginErr) {
-                    if (loginErr?.status === 401 || loginErr?.status === 400) throw loginErr;
-                    data = { email, has_pat: false };
-                }
-                login({ email: data.email, hasPat: data.has_pat || false, authType: 'email' });
-                showToast('Welcome back! Please connect your GitHub PAT.', 'success');
-                navigate(ROUTES.PAT);
+                const data = await authAPI.emailLogin(email.trim(), password);
+                login({
+                    email: data.email,
+                    hasPat: data.has_pat,
+                    authType: 'email',
+                    token: data.access_token,
+                    experienceLevel: data.experience_level || 'Intermediate',
+                });
+                showToast(data.has_pat ? 'Welcome back!' : 'Welcome back! Please connect your GitHub PAT.', 'success');
+                navigate(data.has_pat ? ROUTES.DASHBOARD : ROUTES.PAT);
             }
         } catch (err) {
             setError(err.message || 'Authentication failed. Please check your credentials.');
@@ -169,12 +124,10 @@ export default function LoginPage() {
             {/* ─── Left Panel: Form ─────────────────────────────── */}
             <div className="login-left">
                 <div className="login-left-inner">
-                    {/* Logo + Name */}
                     <div className="mb-8">
                         <VectrBrand logoSize={54} showSubtitle={true} />
                     </div>
 
-                    {/* Heading */}
                     <h1 className="login-heading">
                         {isSignup ? 'Get started!' : 'Welcome back!'}
                     </h1>
@@ -183,14 +136,8 @@ export default function LoginPage() {
                         simulate, and manage AI-driven workflows visually
                     </p>
 
-                    {/* Error */}
-                    {error && (
-                        <div className="login-error">
-                            {error}
-                        </div>
-                    )}
+                    {error && <div className="login-error">{error}</div>}
 
-                    {/* Email / Password Form */}
                     <form onSubmit={handleEmailAuth} className="login-form">
                         <div className="login-field">
                             <label htmlFor="login-email">Email</label>
@@ -198,7 +145,7 @@ export default function LoginPage() {
                                 id="login-email"
                                 type="email"
                                 value={email}
-                                onChange={e => setEmail(e.target.value)}
+                                onChange={(e) => setEmail(e.target.value)}
                                 placeholder="youremail@yourdomain.com"
                                 required
                                 autoComplete="email"
@@ -212,9 +159,10 @@ export default function LoginPage() {
                                 id="login-password"
                                 type="password"
                                 value={password}
-                                onChange={e => setPassword(e.target.value)}
-                                placeholder="Create a password"
+                                onChange={(e) => setPassword(e.target.value)}
+                                placeholder={isSignup ? 'Create a password (min 6 chars)' : 'Enter your password'}
                                 required
+                                minLength={isSignup ? 6 : undefined}
                                 autoComplete={isSignup ? 'new-password' : 'current-password'}
                                 disabled={anyLoading}
                             />
@@ -226,42 +174,40 @@ export default function LoginPage() {
                                 <select
                                     id="login-level"
                                     value={level}
-                                    onChange={e => setLevel(e.target.value)}
+                                    onChange={(e) => setLevel(e.target.value)}
                                     disabled={anyLoading}
                                 >
-                                    {EXPERIENCE_LEVELS.map(l => (
-                                        <option key={l.value} value={l.value}>{l.label} — {l.description}</option>
+                                    {EXPERIENCE_LEVELS.map((l) => (
+                                        <option key={l.value} value={l.value}>
+                                            {l.label} — {l.description}
+                                        </option>
                                     ))}
                                 </select>
                             </div>
                         )}
 
-                        <button
-                            type="submit"
-                            disabled={anyLoading}
-                            className="login-submit-btn"
-                            id="auth-submit-btn"
-                        >
+                        <button type="submit" disabled={anyLoading} className="login-submit-btn" id="auth-submit-btn">
                             {loading ? (
-                                <><span className="spinner"></span> Please wait...</>
+                                <>
+                                    <span className="spinner"></span> Please wait...
+                                </>
+                            ) : isSignup ? (
+                                'Sign up'
                             ) : (
-                                isSignup ? 'Sign up' : 'Sign in'
+                                'Sign in'
                             )}
                         </button>
                     </form>
 
-                    {/* Divider */}
                     <div className="login-divider">
                         <span className="login-divider-line"></span>
                         <span className="login-divider-text">or</span>
                         <span className="login-divider-line"></span>
                     </div>
 
-                    {/* Social Buttons */}
                     <div className="login-social-row">
-                        {/* Google */}
                         <button
-                            onClick={handleGoogleLogin}
+                            onClick={() => handleOAuthLogin(googleProvider, 'google', setGoogleLoading, 'Google')}
                             disabled={anyLoading}
                             className="login-social-btn"
                             type="button"
@@ -279,9 +225,8 @@ export default function LoginPage() {
                             Google
                         </button>
 
-                        {/* GitHub */}
                         <button
-                            onClick={handleGithubLogin}
+                            onClick={() => handleOAuthLogin(githubProvider, 'github', setGithubLoading, 'GitHub')}
                             disabled={anyLoading}
                             className="login-social-btn"
                             type="button"
@@ -297,14 +242,16 @@ export default function LoginPage() {
                         </button>
                     </div>
 
-                    {/* Toggle Signup / Login */}
                     <div className="login-toggle">
                         {isSignup ? (
                             <p>
                                 Already have an account?{' '}
                                 <button
                                     type="button"
-                                    onClick={() => { setIsSignup(false); setError(''); }}
+                                    onClick={() => {
+                                        setIsSignup(false);
+                                        setError('');
+                                    }}
                                     className="login-toggle-btn"
                                 >
                                     Sign in
@@ -315,7 +262,10 @@ export default function LoginPage() {
                                 Don't have an account?{' '}
                                 <button
                                     type="button"
-                                    onClick={() => { setIsSignup(true); setError(''); }}
+                                    onClick={() => {
+                                        setIsSignup(true);
+                                        setError('');
+                                    }}
                                     className="login-toggle-btn"
                                 >
                                     Sign up
@@ -326,7 +276,6 @@ export default function LoginPage() {
                 </div>
             </div>
 
-            {/* ─── Right Panel: Features Showcase ─────────────── */}
             <FeaturesSection />
         </div>
     );

@@ -7,7 +7,6 @@ import { ROUTES } from '../constants';
 import { useToast } from '../components/Toast';
 import NovaChat from '../components/NovaChat';
 import PRReadinessGrader from '../components/PRReadinessGrader';
-import ActionButton from '../components/ui/ActionButton';
 import { contributionAPI, novaAPI, progressAPI } from '../services/api';
 
 export default function DraftPRPage() {
@@ -50,7 +49,7 @@ export default function DraftPRPage() {
 
         const loadProgress = async () => {
             try {
-                const saved = await progressAPI.get(user.email, repoName, issueNumber);
+                const saved = await progressAPI.get(repoName, issueNumber);
                 if (isMounted) {
                     if (saved && (saved.pr_title || saved.pr_body)) {
                         setHasExistingPR(true);
@@ -86,7 +85,7 @@ export default function DraftPRPage() {
         const fetchDiff = async () => {
             setIsLoadingDiff(true);
             try {
-                const res = await contributionAPI.getDiff(user.email, repoName, issueNumber);
+                const res = await contributionAPI.getDiff(repoName, issueNumber);
                 if (isMounted && res.diff_stat) {
                     setCodeChanges(res.diff_stat);
                 }
@@ -107,7 +106,7 @@ export default function DraftPRPage() {
         // Fetch commits to pass to Nova
         const fetchCommits = async () => {
              try {
-                 const data = await novaAPI.fetchCommits(repoName, issueNumber, user?.email);
+                 const data = await novaAPI.fetchCommits(repoName, issueNumber);
                  if (isMounted && data.commits) {
                      setCommits(data.commits);
                  }
@@ -123,7 +122,7 @@ export default function DraftPRPage() {
                 setIsRefreshingTestingSteps(true);
                 setTestResults("fetching testing steps, please wait");
                 try {
-                    const data = await novaAPI.fetchTestingSteps(repoName, parseInt(issueNumber), issue.title || '', issue.body || '', [], user?.email);
+                    const data = await novaAPI.fetchTestingSteps(repoName, parseInt(issueNumber), issue.title || '', issue.body || '', []);
                     if (isMounted) setTestResults(data.testing_steps || 'No testing steps provided.');
                 } catch (err) {
                     console.error("Auto-fetch testing steps failed:", err);
@@ -149,7 +148,7 @@ export default function DraftPRPage() {
                     const issuesContext = [{ number: Number(issueNumber), title: issue.title || '', state: 'open', labels: [] }];
                     
                     const formattedCommits = commits.length > 0 
-                        ? commits.map(c => `- ${c.message} (by ${c.author})`).join('\n') 
+                        ? commits.map(c => typeof c === 'string' ? `- ${c}` : `- ${c.message || ''} (by ${c.author || 'author'})`).join('\n') 
                         : "No commits detected.";
 
                     const currentPrContext = { 
@@ -159,7 +158,7 @@ export default function DraftPRPage() {
                         commits: formattedCommits 
                     };
                     
-                    const res = await novaAPI.ask(repoName, issuesContext, [{role: 'user', content: prompt}], issueNumber, user?.email, currentPrContext);
+                    const res = await novaAPI.ask(repoName, issuesContext, [{role: 'user', content: prompt}], issueNumber, currentPrContext);
                     
                     if (mounted && res.updated_pr) {
                         const newTitle = res.updated_pr.pr_title || prTitle;
@@ -171,7 +170,6 @@ export default function DraftPRPage() {
                         
                         // Auto-save the generated PR
                         progressAPI.save({
-                            user_email: user.email,
                             repo_name: repoName,
                             issue_number: parseInt(issueNumber),
                             issue_title: issue.title || `Issue #${issueNumber}`,
@@ -203,7 +201,7 @@ export default function DraftPRPage() {
         setTestResults("fetching testing steps, please wait");
         
         try {
-            const data = await novaAPI.fetchTestingSteps(repoName, parseInt(issueNumber), issue.title || '', issue.body || '', [], user?.email);
+            const data = await novaAPI.fetchTestingSteps(repoName, parseInt(issueNumber), issue.title || '', issue.body || '', []);
             setTestResults(data.testing_steps || 'No testing steps provided.');
         } catch (err) {
             showToast(err.message || 'Failed to fetch testing steps', 'error');
@@ -229,7 +227,6 @@ export default function DraftPRPage() {
         setIsSavingPR(true);
         try {
             await progressAPI.save({
-                user_email: user.email,
                 repo_name: repoName,
                 issue_number: parseInt(issueNumber),
                 issue_title: issue.title || `Issue #${issueNumber}`,
@@ -270,7 +267,7 @@ export default function DraftPRPage() {
         }
         setSending(true);
         try {
-            await contributionAPI.submitPR(user.email, repoName, issueNumber, prTitle, prBody);
+            await contributionAPI.submitPR(repoName, issueNumber, prTitle, prBody);
             setSent(true);
             showToast('Pull Request submitted successfully!', 'success');
             setTimeout(() => navigate(ROUTES.DASHBOARD), 2000);
@@ -297,17 +294,16 @@ export default function DraftPRPage() {
                     </div>
                 </div>
                 <div className="flex-1" />
-                <div className="flex items-center gap-4">
-                    <ActionButton
+                <div className="flex items-center gap-3 shrink-0">
+                    <button
+                        type="button"
                         id="send-pr-btn"
-                        label="Send PR"
-                        pendingLabel="Submitting"
-                        successLabel="PR Sent!"
-                        variant="primary"
-                        size="md"
                         disabled={isLocked}
-                        onAction={handleSendPR}
-                    />
+                        onClick={handleSendPR}
+                        className="btn-primary text-sm inline-flex items-center gap-2 whitespace-nowrap disabled:opacity-50"
+                    >
+                        {sending ? 'Submitting...' : sent ? 'PR Sent!' : 'Send PR'}
+                    </button>
                 </div>
             </header>
 
@@ -416,22 +412,19 @@ export default function DraftPRPage() {
                                         >
                                             Cancel
                                         </button>
-                                        <ActionButton
-                                            label="Save"
-                                            pendingLabel="Saving"
-                                            successLabel="Saved"
-                                            variant="secondary"
-                                            size="sm"
-                                            disabled={isLocked}
-                                            onAction={handleSavePR}
-                                            icon={
-                                                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                                                    <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path>
-                                                    <polyline points="17 21 17 13 7 13 7 21"></polyline>
-                                                    <polyline points="7 3 7 8 15 8"></polyline>
-                                                </svg>
-                                            }
-                                        />
+                                        <button
+                                            type="button"
+                                            disabled={isLocked || isSavingPR}
+                                            onClick={handleSavePR}
+                                            className="btn-secondary text-xs px-3 py-1.5 inline-flex items-center gap-1.5 whitespace-nowrap disabled:opacity-50"
+                                        >
+                                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                                                <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path>
+                                                <polyline points="17 21 17 13 7 13 7 21"></polyline>
+                                                <polyline points="7 3 7 8 15 8"></polyline>
+                                            </svg>
+                                            <span>{isSavingPR ? 'Saving...' : 'Save'}</span>
+                                        </button>
                                     </>
                                 ) : (
                                     <button
@@ -527,13 +520,12 @@ export default function DraftPRPage() {
                         activeIssueNumber={issueNumber}
                         externalMessages={chatMessages}
                         setExternalMessages={setChatMessages}
-                        userEmail={user?.email}
                         onPRUpdate={handlePRUpdate}
                         prContext={{ 
                             pr_title: prTitle, 
                             pr_body: prBody, 
                             code_diff: codeDiff,
-                            commits: commits.length > 0 ? commits.map(c => `- ${c.message} (by ${c.author})`).join('\n') : ""
+                            commits: commits.length > 0 ? commits.map(c => typeof c === 'string' ? `- ${c}` : `- ${c.message || ''} (by ${c.author || 'author'})`).join('\n') : ""
                         }}
                     />
                 </div>

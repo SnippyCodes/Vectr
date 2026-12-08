@@ -7,8 +7,6 @@ import { novaAPI, progressAPI } from '../services/api';
 import { buildDraftPRPath, ROUTES } from '../constants';
 import { useToast } from '../components/Toast';
 import NovaChat from '../components/NovaChat';
-import CodeStudio from '../components/CodeStudio';
-import ActionButton from '../components/ui/ActionButton';
 
 export default function IssueDashboardPage() {
     const { org, repo, issueNumber } = useParams();
@@ -57,7 +55,7 @@ export default function IssueDashboardPage() {
             
             try {
                 // Try to load saved progress first
-                const saved = await progressAPI.get(user.email, repoName, issueNumber);
+                const saved = await progressAPI.get(repoName, issueNumber);
                 if (!cancelled && saved && (saved.issue_summary || saved.chat_history !== '[]')) {
                     setIssueSummary(saved.issue_summary || '');
                     setFinalApproach(saved.final_approach || '');
@@ -96,8 +94,7 @@ export default function IssueDashboardPage() {
                     parseInt(issueNumber),
                     issue.title || `Issue #${issueNumber}`,
                     issue.body || '',
-                    [],
-                    user?.email
+                    []
                 );
                 if (!cancelled) {
                     setIssueSummary(data.summary || '');
@@ -125,7 +122,7 @@ export default function IssueDashboardPage() {
         const fetchCommitsOnMount = async () => {
             setRefreshingCommits(true);
             try {
-                const data = await novaAPI.fetchCommits(repoName, issueNumber, user?.email);
+                const data = await novaAPI.fetchCommits(repoName, issueNumber);
                 if (isMounted) {
                     setCommits(data.commits || []);
                     setForkDetected(data.fork_detected ?? false);
@@ -148,7 +145,7 @@ export default function IssueDashboardPage() {
         const fetchStepsOnMount = async () => {
             setIsRefreshingTestingSteps(true);
             try {
-                const data = await novaAPI.fetchTestingSteps(repoName, parseInt(issueNumber), issue.title || '', issue.body || '', [], user?.email);
+                const data = await novaAPI.fetchTestingSteps(repoName, parseInt(issueNumber), issue.title || '', issue.body || '', []);
                 if (isMounted) setTestResults(data.testing_steps || '');
             } catch (err) {
                 console.error("Auto-fetch testing steps failed:", err);
@@ -166,7 +163,6 @@ export default function IssueDashboardPage() {
         
         const timeout = setTimeout(() => {
             progressAPI.save({
-                user_email: user.email,
                 repo_name: repoName,
                 issue_number: parseInt(issueNumber),
                 issue_title: issue.title || `Issue #${issueNumber}`,
@@ -186,7 +182,6 @@ export default function IssueDashboardPage() {
         setIsSaving(true);
         try {
             await progressAPI.save({
-                user_email: user.email,
                 repo_name: repoName,
                 issue_number: parseInt(issueNumber),
                 issue_title: issue.title || `Issue #${issueNumber}`,
@@ -207,7 +202,7 @@ export default function IssueDashboardPage() {
     const retrySummarize = () => {
         setSummarizing(true);
         setSummaryError('');
-        novaAPI.summarize(repoName, parseInt(issueNumber), issue.title || '', issue.body || '', [], user?.email)
+        novaAPI.summarize(repoName, parseInt(issueNumber), issue.title || '', issue.body || '', [])
             .then(data => {
                 setIssueSummary(data.summary || '');
                 setFinalApproach(data.approach || '');
@@ -221,7 +216,7 @@ export default function IssueDashboardPage() {
     const handleRefreshCommits = async () => {
         setRefreshingCommits(true);
         try {
-            const data = await novaAPI.fetchCommits(repoName, issueNumber, user?.email);
+            const data = await novaAPI.fetchCommits(repoName, issueNumber);
             setCommits(data.commits || []);
             setForkDetected(data.fork_detected ?? false);
             setForkVscodeUrl(data.fork_vscode_url ?? null);
@@ -243,7 +238,7 @@ export default function IssueDashboardPage() {
         setTestResults("fetching testing steps, please wait");
         
         try {
-            const data = await novaAPI.fetchTestingSteps(repoName, parseInt(issueNumber), issue.title || '', issue.body || '', [], user?.email);
+            const data = await novaAPI.fetchTestingSteps(repoName, parseInt(issueNumber), issue.title || '', issue.body || '', []);
             setTestResults(data.testing_steps || 'No testing steps provided.');
         } catch (err) {
             showToast(err.message || 'Failed to fetch testing steps', 'error');
@@ -271,29 +266,25 @@ export default function IssueDashboardPage() {
                     </div>
                 </div>
                 <div className="flex-1" />
-                <div className="flex items-center gap-4">
-                    <ActionButton 
-                        label="Save"
-                        pendingLabel="Saving"
-                        successLabel="Saved"
-                        variant="secondary"
-                        size="md"
-                        disabled={summarizing}
-                        onAction={saveProgress}
-                        icon={
-                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                                <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path>
-                                <polyline points="17 21 17 13 7 13 7 21"></polyline>
-                                <polyline points="7 3 7 8 15 8"></polyline>
-                            </svg>
-                        }
-                    />
+                <div className="flex items-center gap-3 shrink-0">
+                    <button
+                        type="button"
+                        onClick={saveProgress}
+                        disabled={summarizing || isSaving}
+                        className="btn-secondary text-sm inline-flex items-center gap-2 whitespace-nowrap disabled:opacity-50"
+                    >
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                            <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path>
+                            <polyline points="17 21 17 13 7 13 7 21"></polyline>
+                            <polyline points="7 3 7 8 15 8"></polyline>
+                        </svg>
+                        <span>{isSaving ? 'Saving...' : 'Save'}</span>
+                    </button>
                     <button
                         onClick={() => navigate(buildDraftPRPath(org, repo, issueNumber), {
                             state: { issue, repoName, issues: allIssues, issueSummary, finalApproach, testResults }
                         })}
-                        className={`btn-primary text-sm ${commits.length === 0 ? 'opacity-50 cursor-not-allowed' : ''}`}
-                        style={commits.length > 0 ? { animation: 'pulse-glow 2s infinite' } : {}}
+                        className={`btn-primary text-sm inline-flex items-center gap-2 whitespace-nowrap ${commits.length === 0 ? 'opacity-50 cursor-not-allowed' : ''}`}
                         id="draft-pr-btn"
                         disabled={commits.length === 0}
                         title={commits.length === 0 ? "You need at least one commit to draft a PR" : "Draft a Pull Request"}
@@ -531,7 +522,6 @@ export default function IssueDashboardPage() {
                         activeIssueNumber={issueNumber}
                         externalMessages={chatMessages}
                         setExternalMessages={setChatMessages}
-                        userEmail={user?.email}
                         onApproachUpdate={(newApproach) => setFinalApproach(newApproach)}
                     />
                 </div>
