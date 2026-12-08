@@ -172,3 +172,165 @@ def test_ai_service_rotates_on_429_rate_limit():
 
     assert out == "Rotated reply OK"
     assert called_models == ["llama-3.3-70b-versatile", "llama-3.1-8b-instant"]
+
+
+def test_public_preview_validation_caching_and_featured(client):
+    featured = client.get("/public/featured")
+    assert featured.status_code == 200
+    assert len(featured.json()["repos"]) >= 3
+
+    # Reject invalid slugs (path traversal / injection attempt)
+    assert client.get("/public/preview/invalid$org/repo").status_code == 400
+
+    calls = []
+
+    async def fake_get(self, url, **kwargs):
+        calls.append(url)
+        if url.endswith("/repos/tiangolo/fastapi"):
+            return httpx.Response(
+                200,
+                json={
+                    "full_name": "tiangolo/fastapi",
+                    "description": "FastAPI framework",
+                    "language": "Python",
+                    "stargazers_count": 5000,
+                    "open_issues_count": 40,
+                },
+                request=httpx.Request("GET", url),
+            )
+        return httpx.Response(
+            200,
+            json=[
+                {
+                    "number": 101,
+                    "title": "Docs improvement",
+                    "labels": [{"name": "good first issue"}],
+                    "body": "Small docs tweak",
+                    "comments": 1,
+                    "html_url": "https://github.com/tiangolo/fastapi/issues/101",
+                },
+                {
+                    "number": 102,
+                    "title": "PR item should be filtered out",
+                    "pull_request": {"url": "https://api.github.com/..."},
+                    "labels": [],
+                    "body": "",
+                },
+            ],
+            request=httpx.Request("GET", url),
+        )
+
+    from app.routers import public_explore
+
+    public_explore._PREVIEW_CACHE.clear()
+    with patch("app.routers.public_explore.httpx.AsyncClient.get", new=fake_get):
+        first = client.get("/public/preview/tiangolo/fastapi")
+        second = client.get("/public/preview/tiangolo/fastapi")
+
+    assert first.status_code == 200
+    body = first.json()
+    assert body["cached"] is False
+    assert body["opportunity_score"] > 0
+    assert len(body["issues"]) == 1
+    assert body["issues"][0]["difficulty"] == "Beginner"
+
+    assert second.status_code == 200
+    assert second.json()["cached"] is True
+    assert len(calls) == 2  # Second request hit TTL cache cleanly
+
+
+def test_founder_growth_metrics_fail_closed_and_aggregation(client, monkeypatch):
+    # Unauthenticated rejected
+    assert client.get("/admin/growth-metrics").status_code == 401
+
+    monkeypatch.setenv("FOUNDER_EMAILS", "founder@vectropensource.me")
+    founder = client.post("/user/signup", json={"email": "founder@vectropensource.me", "password": "founder-pass-1"}).json()
+    member = client.post("/user/signup", json={"email": "dev@example.com", "password": "member-pass-1"}).json()
+
+    assert founder["is_founder"] is True
+    assert member["is_founder"] is False
+
+    # Non-founder blocked (403)
+    assert client.get("/admin/growth-metrics", headers={"Authorization": f"Bearer {member['access_token']}"}).status_code == 403
+
+    # Founder allowed (200)
+    res = client.get("/admin/growth-metrics", headers={"Authorization": f"Bearer {founder['access_token']}"})
+    assert res.status_code == 200
+    data = res.json()
+    assert data["total_users"] == 2
+    assert data["pat_connected_users"] == 0
+    assert data["prs_submitted"] == 0
+
+    # Fail-closed when FOUNDER_EMAILS is unset
+    monkeypatch.delenv("FOUNDER_EMAILS", raising=False)
+    assert client.get("/admin/growth-metrics", headers={"Authorization": f"Bearer {founder['access_token']}"}).status_code == 403
+
+
+def test_google_login_verifies_firebase_jwt_without_firebase_api_key(client, monkeypatch):
+    import base64
+    import datetime
+    import json
+    import time
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import padding, rsa
+    from cryptography.x509.oid import NameOID
+
+    monkeypatch.delenv("FIREBASE_API_KEY", raising=False)
+    monkeypatch.setenv("FIREBASE_PROJECT_ID", "vectropensource")
+
+    private_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    subject = issuer = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "securetoken.system.gserviceaccount.com")])
+    now_dt = datetime.datetime.now(datetime.timezone.utc)
+    cert = (
+        x509.CertificateBuilder()
+        .subject_name(subject)
+        .issuer_name(issuer)
+        .public_key(private_key.public_key())
+        .serial_number(x509.random_serial_number())
+        .not_valid_before(now_dt - datetime.timedelta(minutes=5))
+        .not_valid_after(now_dt + datetime.timedelta(days=1))
+        .sign(private_key, hashes.SHA256())
+    )
+    cert_pem = cert.public_bytes(serialization.Encoding.PEM).decode("utf-8")
+
+    def b64u(raw: bytes) -> str:
+        return base64.urlsafe_b64encode(raw).rstrip(b"=").decode("ascii")
+
+    now = int(time.time())
+    hdr = b64u(json.dumps({"alg": "RS256", "kid": "test-kid-1"}).encode("utf-8"))
+    pay = b64u(
+        json.dumps(
+            {
+                "aud": "vectropensource",
+                "iss": "https://securetoken.google.com/vectropensource",
+                "sub": "firebase-uid-123",
+                "email": "OAuthUser@Example.com",
+                "iat": now - 10,
+                "exp": now + 3600,
+            }
+        ).encode("utf-8")
+    )
+    sig = b64u(private_key.sign(f"{hdr}.{pay}".encode("ascii"), padding.PKCS1v15(), hashes.SHA256()))
+    fake_firebase_jwt = f"{hdr}.{pay}.{sig}"
+
+    from app.utils import security
+
+    security._FIREBASE_CERT_CACHE["certs"] = {}
+    security._FIREBASE_CERT_CACHE["expires_at"] = 0.0
+
+    def fake_cert_get(url, timeout=10.0):
+        return httpx.Response(
+            200,
+            json={"test-kid-1": cert_pem},
+            headers={"cache-control": "public, max-age=3600"},
+            request=httpx.Request("GET", url),
+        )
+
+    with patch("app.utils.security.httpx.get", side_effect=fake_cert_get):
+        res = client.post("/user/google-login", headers={"Authorization": f"Bearer {fake_firebase_jwt}"})
+
+    assert res.status_code == 200
+    body = res.json()
+    assert body["email"] == "oauthuser@example.com"
+    assert body["access_token"]

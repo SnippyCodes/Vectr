@@ -8,7 +8,7 @@ import httpx
 import app.schemas as schemas
 import models
 from app.utils.encryption import encrypt_pat
-from app.utils.security import create_access_token, get_current_user
+from app.utils.security import create_access_token, get_current_user, is_founder_email, verify_firebase_id_token
 from database import get_db
 
 routes = APIRouter(prefix="/user", tags=["Authentication"])
@@ -44,6 +44,7 @@ def signup(payload: schemas.SignupRequest, db: Session = Depends(get_db)):
         has_pat=bool(new_user.github_pat),
         experience_level=new_user.experience_lvl,
         access_token=token,
+        is_founder=is_founder_email(new_user.email),
     )
 
 
@@ -70,6 +71,7 @@ def login(payload: schemas.LoginRequest, db: Session = Depends(get_db)):
         has_pat=bool(user.github_pat),
         experience_level=user.experience_lvl or "Intermediate",
         access_token=token,
+        is_founder=is_founder_email(user.email),
     )
 
 
@@ -80,24 +82,26 @@ def google_login(request: Request, db: Session = Depends(get_db)):
         raise HTTPException(status_code=401, detail="Missing or invalid token")
 
     firebase_token = auth_header.split(" ", 1)[1].strip()
-    api_key = os.getenv("FIREBASE_API_KEY")
-    if not api_key:
-        raise HTTPException(status_code=500, detail="Firebase API key not configured")
+    clean_email = None
 
-    url = f"https://identitytoolkit.googleapis.com/v1/accounts:lookup?key={api_key}"
-    resp = httpx.post(url, json={"idToken": firebase_token}, timeout=15.0)
-    if resp.status_code != 200:
-        raise HTTPException(status_code=401, detail="Invalid Firebase token")
+    try:
+        clean_email = verify_firebase_id_token(firebase_token)
+    except httpx.HTTPError:
+        api_key = os.getenv("FIREBASE_API_KEY", "").strip()
+        if not api_key:
+            raise HTTPException(status_code=503, detail="Unable to reach Google auth certificates; please try again.")
+        url = f"https://identitytoolkit.googleapis.com/v1/accounts:lookup?key={api_key}"
+        resp = httpx.post(url, json={"idToken": firebase_token}, timeout=15.0)
+        if resp.status_code != 200:
+            raise HTTPException(status_code=401, detail="Invalid Firebase token")
+        users = resp.json().get("users", [])
+        raw_email = users[0].get("email") if users else None
+        if not raw_email:
+            raise HTTPException(status_code=400, detail="No email associated with this account")
+        clean_email = raw_email.strip().lower()
+    except Exception:
+        raise HTTPException(status_code=401, detail="Invalid or expired Firebase token")
 
-    users = resp.json().get("users", [])
-    if not users:
-        raise HTTPException(status_code=401, detail="User not found in token")
-
-    raw_email = users[0].get("email")
-    if not raw_email:
-        raise HTTPException(status_code=400, detail="No email associated with this account")
-
-    clean_email = raw_email.strip().lower()
     user = db.query(models.User).filter(func.lower(models.User.email) == clean_email).first()
 
     if not user:
@@ -118,6 +122,7 @@ def google_login(request: Request, db: Session = Depends(get_db)):
         has_pat=bool(user.github_pat),
         experience_level=user.experience_lvl or "Intermediate",
         access_token=token,
+        is_founder=is_founder_email(user.email),
     )
 
 

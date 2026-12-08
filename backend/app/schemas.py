@@ -21,6 +21,7 @@ class AuthTokenResponse(BaseModel):
     has_pat: bool = False
     experience_level: str = "Intermediate"
     access_token: str
+    is_founder: bool = False
 
 
 class ExperienceUpdate(BaseModel):
@@ -255,3 +256,44 @@ class SubmitPRRequest(BaseModel):
     issue_number: int
     title: str
     body: str
+
+
+class PublicIssueItem(BaseModel):
+    number: int
+    title: str
+    labels: List[str] = []
+    difficulty: str
+    acceptance_chance: str
+    comments: int = 0
+    html_url: str
+
+
+class PublicRepoPreviewResponse(BaseModel):
+    full_name: str
+    description: str
+    language: str
+    stars: int
+    open_issues_count: int
+    opportunity_score: int
+    congestion: str
+    review_time: str
+    cached: bool = False
+    issues: List[PublicIssueItem] = []
+
+
+class TopRepoStat(BaseModel):
+    repo_name: str
+    contributions: int
+
+
+class FounderGrowthMetricsResponse(BaseModel):
+    total_users: int
+    pat_connected_users: int
+    pat_conversion_pct: float
+    active_issue_users: int
+    total_contributions: int
+    prs_submitted: int
+    pr_conversion_pct: float
+    unique_repos_targeted: int
+    top_repos: List[TopRepoStat] = []
+    experience_breakdown: dict = {}
