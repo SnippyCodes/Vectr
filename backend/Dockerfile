@@ -1,6 +1,11 @@
-﻿FROM python:3.11-slim
+FROM python:3.11-slim
 
 WORKDIR /app
+
+# git is needed for repo diffing and fork commit tracking
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends git \
+    && rm -rf /var/lib/apt/lists/*
 
 # Install dependencies first (layer caching - only re-runs when requirements.txt changes)
 COPY requirements.txt .
@@ -14,8 +19,7 @@ RUN adduser --disabled-password --gecos "" --uid 1001 appuser \
     && chown -R appuser:appuser /app
 USER appuser
 
-# Expose FastAPI port
+# Expose FastAPI port (Render injects $PORT dynamically; default 8000 for local/compose)
 EXPOSE 8000
 
-# 2 workers: enough for 1 GB RAM Lightsail, handles concurrent requests
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "2"]
+CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --workers ${WEB_CONCURRENCY:-1}"]
