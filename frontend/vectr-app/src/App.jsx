@@ -8,7 +8,7 @@ import ErrorBoundary from './components/ErrorBoundary';
 import ProtectedRoute from './components/ProtectedRoute';
 import AppLayout from './components/AppLayout';
 import { ROUTES } from './constants';
-import { captureUrlContext, initAnalytics, trackPageView } from './lib/analytics';
+import { captureUrlContext, initAnalytics, peekPendingRepoRedirect, trackPageView } from './lib/analytics';
 
 import LandingPage from './pages/LandingPage';
 import LoginPage from './pages/LoginPage';
@@ -42,6 +42,14 @@ function HomeGate() {
   return <LandingPage />;
 }
 
+function LoginGate() {
+  const { user } = useAuth();
+  if (!user) return <LoginPage />;
+  if (!user.hasPat) return <Navigate to={ROUTES.PAT} replace />;
+  const repo = peekPendingRepoRedirect();
+  return <Navigate to={repo ? `${ROUTES.CONTRIBUTE}?repo=${encodeURIComponent(repo)}` : ROUTES.DASHBOARD} replace />;
+}
+
 function AppRoutes() {
   const { isAuthenticated } = useAuth();
 
@@ -50,7 +58,7 @@ function AppRoutes() {
       {/* Public */}
       <Route path={ROUTES.HOME} element={<HomeGate />} />
       <Route path={ROUTES.EXPLORE} element={<LandingPage initialSection="explorer" />} />
-      <Route path={ROUTES.LOGIN} element={isAuthenticated ? <Navigate to={ROUTES.DASHBOARD} replace /> : <LoginPage />} />
+      <Route path={ROUTES.LOGIN} element={<LoginGate />} />
 
       {/* Auth required — standalone layout */}
       <Route path={ROUTES.PAT} element={<ProtectedRoute><PATPage /></ProtectedRoute>} />
@@ -81,11 +89,11 @@ export default function App() {
       <BrowserRouter>
         <RouteTracker />
         <AuthProvider>
-          <LLMProvider>
-            <ToastProvider>
+          <ToastProvider>
+            <LLMProvider>
               <AppRoutes />
-            </ToastProvider>
-          </LLMProvider>
+            </LLMProvider>
+          </ToastProvider>
         </AuthProvider>
         <Analytics />
       </BrowserRouter>

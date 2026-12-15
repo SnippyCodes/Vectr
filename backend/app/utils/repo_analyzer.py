@@ -3,6 +3,7 @@ import base64
 import json
 import os
 import re
+import stat
 import subprocess
 from typing import Dict, List, Optional, Tuple
 
@@ -48,8 +49,8 @@ def validate_branch_name(branch_name: str) -> str:
 
 def safe_workspace_path(folder_name: str) -> str:
     safe_name = validate_slug(folder_name, "workspace directory")
-    target = os.path.realpath(os.path.join(WORKSPACES_DIR, safe_name))
-    if not target.startswith(WORKSPACES_DIR + os.sep):
+    target = os.path.join(WORKSPACES_DIR, safe_name)
+    if os.path.realpath(target) != target:
         raise ValueError("Invalid workspace path")
     return target
 
@@ -109,15 +110,29 @@ def generate_tree(dir_path: str, max_depth: int = 3) -> str:
     return "\n".join(lines[:100]) + "\n"
 
 
+def _read_checkout_file(repo_dir: str, filename: str, limit: int) -> Optional[str]:
+    """Read a bounded excerpt from an ordinary top-level checkout file."""
+    path = os.path.abspath(os.path.join(repo_dir, filename))
+    if os.path.realpath(path) != path:
+        return None
+    try:
+        entry = os.lstat(path)
+        if not stat.S_ISREG(entry.st_mode):
+            return None
+        flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+        with os.fdopen(os.open(path, flags), "r", encoding="utf-8") as stream:
+            if not os.path.samestat(entry, os.fstat(stream.fileno())):
+                return None
+            return stream.read(limit)
+    except (OSError, UnicodeError):
+        return None
+
+
 def get_readme_content(repo_dir: str) -> str:
     for filename in ["README.md", "readme.md", "README.txt", "README"]:
-        path = os.path.join(repo_dir, filename)
-        if os.path.exists(path):
-            try:
-                with open(path, "r", encoding="utf-8") as f:
-                    return f.read()[:2000]
-            except Exception:
-                pass
+        excerpt = _read_checkout_file(repo_dir, filename, 2000)
+        if excerpt is not None:
+            return excerpt
     return "No README content found."
 
 
@@ -173,7 +188,7 @@ async def _invoke_nova_for_diff_summary(diff_str: str) -> str:
         return "Could not summarize the recent commit diff."
 
 
-async def analyze_and_cache_repo(repo_name: str, db: Session, bedrock_client=None) -> str:
+async def analyze_and_cache_repo(repo_name: str, db: Session) -> str:
     """Returns the cached analysis, or generates and stores one."""
     validated_repo = validate_repo_name(repo_name)
     cached = db.query(models.RepoAnalysis).filter(models.RepoAnalysis.repo_name == validated_repo).first()
@@ -231,11 +246,10 @@ async def _resolve_user_github_credentials(user_email: str, db: Session) -> Tupl
 def _static_test_inventory(repo_dir: str) -> str:
     """Safely inventory test configuration/files without executing untrusted repository code."""
     test_signals: List[str] = []
-    pkg_json = os.path.join(repo_dir, "package.json")
-    if os.path.exists(pkg_json):
+    manifest = _read_checkout_file(repo_dir, "package.json", 256 * 1024 + 1)
+    if manifest and len(manifest) <= 256 * 1024:
         try:
-            with open(pkg_json, "r", encoding="utf-8") as f:
-                pkg = json.load(f)
+            pkg = json.loads(manifest)
             if "test" in pkg.get("scripts", {}):
                 test_signals.append(f"package.json test script defined (`{pkg['scripts']['test']}`)")
         except Exception:

@@ -1,14 +1,14 @@
 import { useState, useEffect } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useLocation } from 'react-router-dom';
 import { signInWithPopup, signInWithRedirect, getRedirectResult } from 'firebase/auth';
-import { auth, googleProvider, githubProvider } from '../config/firebaseConfig';
+import { auth, oauthReady, clearOAuthSession, googleProvider, githubProvider } from '../config/firebaseConfig';
 import { useAuth } from '../context/AuthContext';
 import { authAPI } from '../services/api';
-import { ROUTES, EXPERIENCE_LEVELS } from '../constants';
+import { EXPERIENCE_LEVELS } from '../constants';
 import { useToast } from '../components/Toast';
 import VectrBrand from '../components/VectrBrand';
 import FeaturesSection from '../components/FeaturesSection';
-import { peekPendingRepoRedirect, trackEvent } from '../lib/analytics';
+import { trackEvent } from '../lib/analytics';
 
 export default function LoginPage() {
     const location = useLocation();
@@ -22,15 +22,14 @@ export default function LoginPage() {
     const [googleLoading, setGoogleLoading] = useState(false);
     const [githubLoading, setGithubLoading] = useState(false);
     const { login } = useAuth();
-    const navigate = useNavigate();
     const { showToast } = useToast();
 
     // Check for redirect result on mount (fallback when popup is blocked)
     useEffect(() => {
-        getRedirectResult(auth)
+        oauthReady.then(() => getRedirectResult(auth))
             .then(async (result) => {
                 if (result?.user) {
-                    const firebaseToken = await result.user.getIdToken();
+                    const firebaseToken = await result.user.getIdToken().finally(clearOAuthSession);
                     const data = await authAPI.googleLogin(firebaseToken);
                     login({
                         email: data.email,
@@ -42,24 +41,20 @@ export default function LoginPage() {
                     });
                     trackEvent('login_completed', { method: 'oauth_redirect', has_pat: data.has_pat });
                     showToast('Signed in successfully', 'success');
-                    const pendingRepo = peekPendingRepoRedirect();
-                    const dest = data.has_pat
-                        ? (pendingRepo ? `${ROUTES.CONTRIBUTE}?repo=${encodeURIComponent(pendingRepo)}` : ROUTES.DASHBOARD)
-                        : ROUTES.PAT;
-                    navigate(dest);
                 }
             })
             .catch((err) => {
                 setError(err?.message || 'OAuth redirect sign-in failed.');
             });
-    }, [login, navigate, showToast]);
+    }, [login, showToast]);
 
     const handleOAuthLogin = async (provider, authType, loadingSetter, label) => {
         setError('');
         loadingSetter(true);
         try {
+            await oauthReady;
             const result = await signInWithPopup(auth, provider);
-            const firebaseToken = await result.user.getIdToken();
+            const firebaseToken = await result.user.getIdToken().finally(clearOAuthSession);
             const data = await authAPI.googleLogin(firebaseToken);
             login({
                 email: data.email,
@@ -71,11 +66,6 @@ export default function LoginPage() {
             });
             trackEvent('login_completed', { method: authType, has_pat: data.has_pat });
             showToast(`Signed in with ${label} successfully`, 'success');
-            const pendingRepo = peekPendingRepoRedirect();
-            const dest = data.has_pat
-                ? (pendingRepo ? `${ROUTES.CONTRIBUTE}?repo=${encodeURIComponent(pendingRepo)}` : ROUTES.DASHBOARD)
-                : ROUTES.PAT;
-            navigate(dest);
         } catch (err) {
             if (err.code === 'auth/popup-blocked' || err.message?.includes('popup-blocked')) {
                 try {
@@ -114,7 +104,6 @@ export default function LoginPage() {
                 });
                 trackEvent('signup_completed', { method: 'email', experience_level: level });
                 showToast('Account created! Now set up your GitHub PAT.', 'success');
-                navigate(ROUTES.PAT);
             } else {
                 const data = await authAPI.emailLogin(email.trim(), password);
                 login({
@@ -127,11 +116,6 @@ export default function LoginPage() {
                 });
                 trackEvent('login_completed', { method: 'email', has_pat: data.has_pat });
                 showToast(data.has_pat ? 'Welcome back!' : 'Welcome back! Please connect your GitHub PAT.', 'success');
-                const pendingRepo = peekPendingRepoRedirect();
-                const dest = data.has_pat
-                    ? (pendingRepo ? `${ROUTES.CONTRIBUTE}?repo=${encodeURIComponent(pendingRepo)}` : ROUTES.DASHBOARD)
-                    : ROUTES.PAT;
-                navigate(dest);
             }
         } catch (err) {
             setError(err.message || 'Authentication failed. Please check your credentials.');
@@ -158,7 +142,7 @@ export default function LoginPage() {
                         Discover high-opportunity GitHub issues, get an AI codebase roadmap, and ship cleaner pull requests faster.
                     </p>
 
-                    {error && <div className="login-error">{error}</div>}
+                    {error && <div role="alert" className="login-error">{error}</div>}
 
                     <form onSubmit={handleEmailAuth} className="login-form">
                         <div className="login-field">

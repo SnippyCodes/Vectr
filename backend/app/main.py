@@ -18,10 +18,23 @@ import models
 
 
 from database import engine
-try:
-    models.Base.metadata.create_all(bind=engine)
-except Exception:
-    pass  # Already handled in database.py
+from sqlalchemy import text
+
+
+def initialize_schema(db_engine):
+    """Serialize create_all across workers starting against the same database."""
+    try:
+        with db_engine.begin() as connection:
+            if connection.dialect.name == "sqlite":
+                connection.exec_driver_sql("BEGIN IMMEDIATE")
+            elif connection.dialect.name == "postgresql":
+                connection.execute(text("SELECT pg_advisory_xact_lock(719409331)"))
+            models.Base.metadata.create_all(bind=connection)
+    except Exception as exc:
+        raise RuntimeError("Vectr database schema initialization failed") from exc
+
+
+initialize_schema(engine)
 
 app = FastAPI()
 

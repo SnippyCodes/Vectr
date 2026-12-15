@@ -10,12 +10,9 @@ const ToastContext = createContext(null);
 export function ToastProvider({ children }) {
     const [toasts, setToasts] = useState([]);
 
-    const showToast = useCallback((message, type = 'info', duration = 4000) => {
+    const showToast = useCallback((message, type = 'info') => {
         const id = Date.now() + Math.random();
         setToasts(prev => [...prev, { id, message, type }]);
-        setTimeout(() => {
-            setToasts(prev => prev.filter(t => t.id !== id));
-        }, duration);
     }, []);
 
     const dismiss = useCallback((id) => {
@@ -30,8 +27,7 @@ export function ToastProvider({ children }) {
                 {toasts.map(toast => (
                     <div
                         key={toast.id}
-                        onClick={() => dismiss(toast.id)}
-                        className="fade-in px-4 py-3 rounded-lg text-sm font-medium cursor-pointer shadow-lg backdrop-blur-md"
+                        className="fade-in px-4 py-3 rounded-lg text-sm font-medium shadow-lg backdrop-blur-md"
                         style={{
                             background: toast.type === 'success' ? 'rgba(74,222,128,0.15)'
                                 : toast.type === 'error' ? 'rgba(248,113,113,0.15)'
@@ -48,7 +44,12 @@ export function ToastProvider({ children }) {
                                         : '#38bdf8',
                         }}
                     >
-                        {toast.message}
+                        <span role={toast.type === 'error' ? 'alert' : 'status'}>{toast.message}</span>
+                        <button type="button" onClick={() => dismiss(toast.id)}
+                            aria-label={`Dismiss: ${toast.message}`}
+                            className="ml-3 underline focus-visible:outline-2">
+                            Dismiss
+                        </button>
                     </div>
                 ))}
             </div>

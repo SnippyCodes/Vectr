@@ -2,11 +2,8 @@ version: '3.8'
 
 services:
   backend:
-    build:
-      context: ./backend
-      dockerfile: Dockerfile
+    build: ./backend
     ports:
       - '8000:8000'
     env_file:
       - ./backend/.env
-    # Optionally mount volumes for hot reloading if needed in dev

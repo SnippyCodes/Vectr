@@ -13,6 +13,11 @@ api.vectropensource.me {
 
     # Request logging
     log {
+        format filter {
+            fields {
+                request>headers delete
+            }
+        }
         output file /var/log/caddy/access.log {
             roll_size 10mb
             roll_keep 5

@@ -1,7 +1,7 @@
-import { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import { createContext, useContext, useState, useLayoutEffect, useCallback } from 'react';
 
-const STORAGE_KEY = 'vectr_llm_provider_config_v2';
-const LEGACY_STORAGE_KEY = 'vectr_llm_provider_config_v1';
+import { useAuth } from './AuthContext';
+import { setActiveProvider } from '../services/session';
 
 const DEFAULT_PROVIDERS = {
     groq: {
@@ -120,67 +120,13 @@ const DEFAULT_PROVIDERS = {
 const LLMProviderContext = createContext(null);
 
 export function LLMProvider({ children }) {
-    const [providers, setProviders] = useState(() => {
-        try {
-            const saved = localStorage.getItem(STORAGE_KEY) || localStorage.getItem(LEGACY_STORAGE_KEY);
-            if (saved) {
-                const parsed = JSON.parse(saved);
-                const savedProviders = parsed?.providers || {};
-                const merged = {};
-                Object.entries(DEFAULT_PROVIDERS).forEach(([id, defaultP]) => {
-                    const savedP = savedProviders[id] || {};
-                    let initialModel = savedP.currentModel || defaultP.currentModel;
-                    if (id === 'openrouter' && initialModel === 'anthropic/claude-3.5-sonnet') {
-                        initialModel = defaultP.currentModel;
-                    }
-                    merged[id] = {
-                        ...defaultP,
-                        apiKey: savedP.apiKey ?? defaultP.apiKey,
-                        awsAccessKey: savedP.awsAccessKey ?? defaultP.awsAccessKey,
-                        awsSecretKey: savedP.awsSecretKey ?? defaultP.awsSecretKey,
-                        awsRegion: savedP.awsRegion ?? defaultP.awsRegion,
-                        customModel: savedP.customModel || '',
-                        currentModel: initialModel,
-                        isConfigured: Boolean(savedP.apiKey || savedP.awsSecretKey),
-                    };
-                });
-                return merged;
-            }
-        } catch {
-            // fallback
-        }
-        return DEFAULT_PROVIDERS;
-    });
+    const { user } = useAuth();
+    return <ProviderSession key={user?.loginAt || 'guest'}>{children}</ProviderSession>;
+}
 
-    const [activeProviderId, setActiveProviderId] = useState(() => {
-        try {
-            const saved = localStorage.getItem(STORAGE_KEY) || localStorage.getItem(LEGACY_STORAGE_KEY);
-            if (saved) {
-                const parsed = JSON.parse(saved);
-                if (parsed.activeProviderId && DEFAULT_PROVIDERS[parsed.activeProviderId]) {
-                    return parsed.activeProviderId;
-                }
-            }
-        } catch {
-            // fallback
-        }
-        return 'groq';
-    });
-
-    useEffect(() => {
-        try {
-            localStorage.setItem(
-                STORAGE_KEY,
-                JSON.stringify({
-                    providers,
-                    activeProviderId,
-                    updatedAt: new Date().toISOString(),
-                })
-            );
-        } catch (e) {
-            console.error('Failed to save LLM config to localStorage', e);
-        }
-    }, [providers, activeProviderId]);
+function ProviderSession({ children }) {
+    const [providers, setProviders] = useState(DEFAULT_PROVIDERS);
+    const [activeProviderId, setActiveProviderId] = useState('groq');
 
     const updateProviderKey = useCallback((providerId, keyUpdates) => {
         setProviders((prev) => {
@@ -225,6 +171,11 @@ export function LLMProvider({ children }) {
     }, []);
 
     const activeProvider = providers[activeProviderId] || providers.groq;
+
+    useLayoutEffect(() => {
+        setActiveProvider(activeProvider);
+        return () => setActiveProvider(null);
+    }, [activeProvider]);
 
     return (
         <LLMProviderContext.Provider

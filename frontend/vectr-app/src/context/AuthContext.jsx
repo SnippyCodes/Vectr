@@ -1,55 +1,41 @@
 import { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import { STORAGE_KEYS } from '../constants';
+import { clearCredentials, setSessionToken } from '../services/session';
+import { clearOAuthSession } from '../config/firebaseConfig';
 import { identifyUser, resetAnalytics } from '../lib/analytics';
 
-/**
- * Auth Context — manages user session state with localStorage persistence.
- * Provides login, logout, and updateUser actions.
- * Auto-redirects to login on session expiry.
- */
-
 const AuthContext = createContext(null);
+const LOGOUT_SIGNAL = 'vectr_logout';
 
 export function AuthProvider({ children }) {
-    const [user, setUser] = useState(() => {
-        try {
-            const saved = localStorage.getItem(STORAGE_KEYS.USER);
-            return saved ? JSON.parse(saved) : null;
-        } catch {
-            localStorage.removeItem(STORAGE_KEYS.USER);
-            return null;
-        }
-    });
+    const [user, setUser] = useState(null);
 
-    const [isLoading] = useState(false);
-
-    // Sync to localStorage whenever user changes
-    useEffect(() => {
-        if (user) {
-            localStorage.setItem(STORAGE_KEYS.USER, JSON.stringify(user));
-        } else {
-            localStorage.removeItem(STORAGE_KEYS.USER);
-        }
-    }, [user]);
-
-    // Listen for storage events (logout from other tabs)
-    useEffect(() => {
-        const handleStorage = (e) => {
-            if (e.key === STORAGE_KEYS.USER && !e.newValue) {
-                setUser(null);
-            }
-        };
-        window.addEventListener('storage', handleStorage);
-        return () => window.removeEventListener('storage', handleStorage);
+    const endSession = useCallback(() => {
+        clearCredentials();
+        void clearOAuthSession().catch(() => console.warn('Firebase sign-out failed.'));
+        setUser(null);
+        resetAnalytics();
     }, []);
 
+    useEffect(() => {
+        const handleStorage = (event) => {
+            if (event.key === LOGOUT_SIGNAL && event.newValue) endSession();
+        };
+        window.addEventListener('storage', handleStorage);
+        window.addEventListener('vectr-session-expired', endSession);
+        return () => {
+            window.removeEventListener('storage', handleStorage);
+            window.removeEventListener('vectr-session-expired', endSession);
+        };
+    }, [endSession]);
+
     const login = useCallback((userData) => {
+        if (!userData.token) throw new Error('Sign-in did not return a session token.');
+        setSessionToken(userData.token);
         identifyUser(userData.email, { experienceLevel: userData.experienceLevel || 'Intermediate' });
         setUser({
             email: userData.email,
             hasPat: userData.hasPat || false,
             authType: userData.authType || 'email',
-            token: userData.token || null,
             githubUsername: userData.githubUsername || null,
             experienceLevel: userData.experienceLevel || 'Intermediate',
             isFounder: !!userData.isFounder,
@@ -58,10 +44,14 @@ export function AuthProvider({ children }) {
     }, []);
 
     const logout = useCallback(() => {
-        resetAnalytics();
-        setUser(null);
-        localStorage.removeItem(STORAGE_KEYS.USER);
-    }, []);
+        endSession();
+        try {
+            localStorage.setItem(LOGOUT_SIGNAL, crypto.randomUUID());
+            localStorage.removeItem(LOGOUT_SIGNAL);
+        } catch {
+            // The current tab has already signed out.
+        }
+    }, [endSession]);
 
     const updateUser = useCallback((updates) => {
         setUser(prev => prev ? { ...prev, ...updates } : null);
@@ -70,7 +60,6 @@ export function AuthProvider({ children }) {
     const value = {
         user,
         isAuthenticated: !!user,
-        isLoading,
         login,
         logout,
         updateUser,

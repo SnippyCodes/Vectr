@@ -1,5 +1,5 @@
 import axios from 'axios';
-import { STORAGE_KEYS } from '../constants';
+import { sessionToken, activeProvider } from './session';
 
 const isLocalBrowser =
     typeof window !== 'undefined' &&
@@ -13,39 +13,16 @@ const api = axios.create({
 
 // ─── Request Interceptor: Attach session JWT and (for AI routes only) active LLM config ──
 api.interceptors.request.use((config) => {
-    const stored = localStorage.getItem(STORAGE_KEYS.USER);
-    if (stored) {
-        try {
-            const user = JSON.parse(stored);
-            if (user.token && !config.headers.Authorization) {
-                config.headers.Authorization = `Bearer ${user.token}`;
-            }
-        } catch {
-            // ignore
-        }
+    if (sessionToken && !config.headers.Authorization) {
+        config.headers.Authorization = `Bearer ${sessionToken}`;
     }
-
-    if (config.url?.startsWith('/nova')) {
-        try {
-            const llmConfig =
-                localStorage.getItem('vectr_llm_provider_config_v2') ||
-                localStorage.getItem('vectr_llm_provider_config_v1');
-            if (llmConfig) {
-                const parsed = JSON.parse(llmConfig);
-                const activeId = parsed.activeProviderId || 'groq';
-                const activeP = parsed.providers?.[activeId];
-                if (activeP) {
-                    config.headers['X-AI-Provider'] = activeId;
-                    if (activeP.apiKey) config.headers['X-AI-Key'] = activeP.apiKey;
-                    if (activeP.currentModel) config.headers['X-AI-Model'] = activeP.currentModel;
-                    if (activeP.awsAccessKey) config.headers['X-AWS-Access-Key'] = activeP.awsAccessKey;
-                    if (activeP.awsSecretKey) config.headers['X-AWS-Secret-Key'] = activeP.awsSecretKey;
-                    if (activeP.awsRegion) config.headers['X-AWS-Region'] = activeP.awsRegion;
-                }
-            }
-        } catch {
-            // ignore
-        }
+    if (sessionToken && config.url?.startsWith('/nova/') && activeProvider) {
+        config.headers['X-AI-Provider'] = activeProvider.id;
+        if (activeProvider.apiKey) config.headers['X-AI-Key'] = activeProvider.apiKey;
+        if (activeProvider.currentModel) config.headers['X-AI-Model'] = activeProvider.currentModel;
+        if (activeProvider.awsAccessKey) config.headers['X-AWS-Access-Key'] = activeProvider.awsAccessKey;
+        if (activeProvider.awsSecretKey) config.headers['X-AWS-Secret-Key'] = activeProvider.awsSecretKey;
+        if (activeProvider.awsRegion) config.headers['X-AWS-Region'] = activeProvider.awsRegion;
     }
 
     return config;
@@ -55,22 +32,26 @@ api.interceptors.request.use((config) => {
 api.interceptors.response.use(
     (res) => res,
     (error) => {
-        const normalized = {
-            status: error.response?.status || 0,
-            message:
-                error.response?.data?.detail ||
-                error.response?.data?.message ||
-                error.message ||
-                'An unexpected error occurred',
-            raw: error,
+        const status = error.response?.status || 0;
+        const detail = error.response?.data?.detail ?? error.response?.data?.message;
+        const isPatError = typeof detail === 'string' && /\bpat\b|personal access token/i.test(detail);
+        const messages = {
+            400: 'Please check the submitted details.',
+            401: 'Invalid credentials or expired session.',
+            403: 'You do not have permission for this action.',
+            404: 'Resource not found.',
+            409: 'This request conflicts with the current account state.',
+            422: 'Please check the submitted details.',
+            429: 'Too many requests. Please try again later.',
         };
+        const message = isPatError ? 'PAT is missing, invalid, or lacks required permissions.'
+            : !status ? 'Unable to reach the service.'
+                : messages[status] || 'The request failed. Please try again.';
+        const normalized = { status, message };
 
-        const isPatError = typeof normalized.message === 'string' && normalized.message.toLowerCase().includes('pat');
-        if (normalized.status === 401 && !isPatError) {
-            localStorage.removeItem(STORAGE_KEYS.USER);
-            if (window.location.pathname !== '/login') {
-                window.location.href = '/login';
-            }
+        if (status === 401 && !isPatError && sessionToken &&
+            error.config?.headers?.Authorization === `Bearer ${sessionToken}`) {
+            window.dispatchEvent(new Event('vectr-session-expired'));
         }
 
         return Promise.reject(normalized);

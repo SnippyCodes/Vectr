@@ -1,20 +1,9 @@
 import os
-import sys
-from pathlib import Path
 from unittest.mock import patch
 
 import httpx
 import pytest
-from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
-
-# Ensure backend directory is importable regardless of working directory
-BACKEND_DIR = Path(__file__).resolve().parent.parent
-if str(BACKEND_DIR) not in sys.path:
-    sys.path.insert(0, str(BACKEND_DIR))
-
-os.environ.setdefault("ENCRYPTION_KEY", Fernet.generate_key().decode())
-os.environ.setdefault("DATABASE_URL", f"sqlite:///{BACKEND_DIR / 'test_vectr.db'}")
 
 from app.main import app  # noqa: E402
 from app.services.ai_service import call_ai_engine  # noqa: E402
@@ -27,15 +16,6 @@ from app.utils.repo_analyzer import (  # noqa: E402
     validate_repo_name,
     validate_slug,
 )
-from database import Base, engine  # noqa: E402
-
-
-@pytest.fixture(autouse=True)
-def clean_database():
-    Base.metadata.drop_all(bind=engine)
-    Base.metadata.create_all(bind=engine)
-    yield
-    Base.metadata.drop_all(bind=engine)
 
 
 @pytest.fixture()
@@ -244,7 +224,8 @@ def test_founder_growth_metrics_fail_closed_and_aggregation(client, monkeypatch)
     assert client.get("/admin/growth-metrics").status_code == 401
 
     monkeypatch.setenv("FOUNDER_EMAILS", "founder@vectropensource.me")
-    founder = client.post("/user/signup", json={"email": "founder@vectropensource.me", "password": "founder-pass-1"}).json()
+    with patch("app.routers.auth.verify_firebase_id_token", return_value=("uid-founder", "founder@vectropensource.me")):
+        founder = client.post("/user/google-login", headers={"Authorization": "Bearer test"}).json()
     member = client.post("/user/signup", json={"email": "dev@example.com", "password": "member-pass-1"}).json()
 
     assert founder["is_founder"] is True
@@ -266,7 +247,8 @@ def test_founder_growth_metrics_fail_closed_and_aggregation(client, monkeypatch)
     assert client.get("/admin/growth-metrics", headers={"Authorization": f"Bearer {founder['access_token']}"}).status_code == 403
 
 
-def test_google_login_verifies_firebase_jwt_without_firebase_api_key(client, monkeypatch):
+@pytest.mark.parametrize("verified", [True, False, None, "true"])
+def test_google_login_verifies_firebase_jwt_without_firebase_api_key(client, monkeypatch, verified):
     import base64
     import datetime
     import json
@@ -306,6 +288,7 @@ def test_google_login_verifies_firebase_jwt_without_firebase_api_key(client, mon
                 "iss": "https://securetoken.google.com/vectropensource",
                 "sub": "firebase-uid-123",
                 "email": "OAuthUser@Example.com",
+                **({"email_verified": verified} if verified is not None else {}),
                 "iat": now - 10,
                 "exp": now + 3600,
             }
@@ -330,6 +313,9 @@ def test_google_login_verifies_firebase_jwt_without_firebase_api_key(client, mon
     with patch("app.utils.security.httpx.get", side_effect=fake_cert_get):
         res = client.post("/user/google-login", headers={"Authorization": f"Bearer {fake_firebase_jwt}"})
 
+    if verified is not True:
+        assert res.status_code == 401
+        return
     assert res.status_code == 200
     body = res.json()
     assert body["email"] == "oauthuser@example.com"

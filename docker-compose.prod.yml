@@ -17,9 +17,7 @@ services:
       - vectr_net
 
   backend:
-    build:
-      context: ./backend
-      dockerfile: Dockerfile
+    build: ./backend
     restart: unless-stopped
     env_file:
       - ./backend/.env.prod

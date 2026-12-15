@@ -48,7 +48,7 @@ export default function LLMKeyVaultSection() {
     const handleSaveKey = (providerId) => {
         const data = keyInputs[providerId] || {};
         updateProviderKey(providerId, data);
-        showToast(`${providers[providerId]?.name} credentials saved locally for AI requests.`, 'success');
+        showToast(`${providers[providerId]?.name} credentials set for this tab.`, 'success');
     };
 
     const handleApplyCustomModel = (providerId) => {
@@ -273,7 +273,7 @@ export default function LLMKeyVaultSection() {
                     </h2>
                 </div>
                 <p className="text-xs font-mono text-[#888888] mt-1">
-                    Configure API credentials for free providers (Groq, OpenRouter, Gemini) and frontier models. Sent strictly on AI requests.
+                    Configure API credentials for free providers (Groq, OpenRouter, Gemini) and frontier models. Keys are used only for AI requests and are cleared on refresh or sign-out.
                 </p>
             </div>
 

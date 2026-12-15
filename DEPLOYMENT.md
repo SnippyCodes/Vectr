@@ -191,6 +191,20 @@ Now every `git push origin main` will:
 
 ## Verify Everything Works
 
+### Identity and credential changes
+
+Rehearse this release against a staging copy of the database. Take a recoverable database backup first. The backend creates a new `FirebaseIdentity` table. Existing sessions require sign-in again. Password accounts continue to use password login. Founder access requires a verified Firebase session for an allowlisted address.
+
+For existing OAuth-only accounts, verify the Firebase project, UID and verified email in the Firebase administrator console. Confirm ownership against trusted prior account records. Keep ambiguous accounts pending review. After schema initialization, run the following from the backend directory for each reviewed identity and retain the result with the review record.
+
+```bash
+python -m app.bind_firebase_identity --email '<reviewed-email>' --uid '<verified-uid>'
+```
+
+The command accepts only OAuth-only accounts and rejects conflicting bindings. Reloading the frontend ends the in-memory session and clears provider keys.
+
+Build and roll out the frontend and backend together. Check a migrated user's login, a new user's signup, a founder's metrics page, and an ordinary user's denied access on the deployed origin. Confirm the live reverse proxy and hosting platform omit credential headers from logs. Older builds may have included local secret files or logged provider headers. Review affected image and log access and rotate any exposed credentials. Preserve the PAT encryption key until existing encrypted PATs have been migrated or re-entered.
+
 ```bash
 # From your local machine after full deployment:
 curl https://api.yourdomain.com/health        # API alive
