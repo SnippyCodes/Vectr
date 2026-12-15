@@ -25,19 +25,19 @@ export default function Sidebar({ collapsed, setCollapsed }) {
     };
 
     const navLinkClass = (isActive) =>
-        `flex items-center gap-3 px-3 py-2.5 rounded-xl font-medium text-xs transition-all duration-150 ${
-            isActive 
-                ? 'bg-amber-500/[0.08] text-white border border-amber-500/25 font-semibold' 
+        `flex items-center gap-3 px-3 py-2.5 rounded-xl font-medium text-sm transition-all duration-150 ${
+            isActive
+                ? 'bg-amber-500/[0.08] text-white border border-amber-500/25 font-semibold'
                 : 'text-text-secondary hover:text-white hover:bg-white/[0.04]'
         }`;
 
     return (
         <aside className={`sidebar ${collapsed ? 'sidebar-collapsed' : ''} bg-[#0c0c0c] border-r border-[#1e1e1e] p-3 flex flex-col justify-between select-none`}>
-            <div className="space-y-3">
+            <div className="space-y-3 sidebar-main">
                 {/* ─── Header: Brand Logo & Collapse ─── */}
                 <div className="flex items-center justify-between px-2 pt-1 pb-2">
                     {!collapsed ? (
-                        <VectrBrand logoSize={42} showTag={true} showSubtitle={false} onClick={() => navigate(ROUTES.DASHBOARD)} />
+                        <VectrBrand logoSize={42} showTag={false} showSubtitle={false} onClick={() => navigate(ROUTES.DASHBOARD)} />
                     ) : (
                         <div className="flex justify-center w-full cursor-pointer py-1" onClick={() => navigate(ROUTES.DASHBOARD)}>
                             <VectrLogo size={36} />
@@ -75,8 +75,8 @@ export default function Sidebar({ collapsed, setCollapsed }) {
                 )}
 
                 {/* ─── Navigation Links (Essential Routes Only) ─── */}
-                <div className={`${!collapsed ? 'bg-[#131316] border border-[#222226] rounded-xl p-1.5' : ''} space-y-1`}>
-                    <NavLink to={ROUTES.DASHBOARD} className={({ isActive }) => navLinkClass(isActive)}>
+                <nav aria-label="Workspace" className={`${!collapsed ? 'bg-[#131316] border border-[#222226] rounded-xl p-1.5' : ''} space-y-1`}>
+                    <NavLink to={ROUTES.DASHBOARD} aria-label="Dashboard" className={({ isActive }) => navLinkClass(isActive)}>
                         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                             <rect x="3" y="3" width="7" height="7" rx="1" />
                             <rect x="14" y="3" width="7" height="7" rx="1" />
@@ -86,21 +86,19 @@ export default function Sidebar({ collapsed, setCollapsed }) {
                         {!collapsed && <span>Dashboard</span>}
                     </NavLink>
 
-                    <NavLink to={ROUTES.CONTRIBUTE} className={({ isActive }) => navLinkClass(isActive)}>
+                    <NavLink to={ROUTES.CONTRIBUTE} aria-label="Find Issues" className={({ isActive }) => navLinkClass(isActive)}>
                         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                             <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5" />
                         </svg>
                         {!collapsed && (
                             <div className="flex items-center justify-between w-full">
                                 <span>Find Issues</span>
-                                <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-300 border border-amber-500/20 font-medium">
-                                    Nova
-                                </span>
+
                             </div>
                         )}
                     </NavLink>
 
-                    <NavLink to={ROUTES.PAT} className={({ isActive }) => navLinkClass(isActive)}>
+                    <NavLink to={ROUTES.PAT} aria-label="GitHub Token" className={({ isActive }) => navLinkClass(isActive)}>
                         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                             <path d="M21 2l-2 2m-1.5 1.5L12 11l-4-4-5 5 1.5 1.5L8 10l4 4 1.5-1.5" />
                             <circle cx="7.5" cy="16.5" r="4.5" />
@@ -113,7 +111,7 @@ export default function Sidebar({ collapsed, setCollapsed }) {
                         )}
                     </NavLink>
 
-                    <NavLink to={ROUTES.SETTINGS} className={({ isActive }) => navLinkClass(isActive)}>
+                    <NavLink to={ROUTES.SETTINGS} aria-label="Settings" className={({ isActive }) => navLinkClass(isActive)}>
                         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                             <circle cx="12" cy="12" r="3" />
                             <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
@@ -122,7 +120,7 @@ export default function Sidebar({ collapsed, setCollapsed }) {
                     </NavLink>
 
                     {user?.isFounder && (
-                        <NavLink to={ROUTES.GROWTH} className={({ isActive }) => navLinkClass(isActive)}>
+                        <NavLink to={ROUTES.GROWTH} aria-label="Growth & Traffic" className={({ isActive }) => navLinkClass(isActive)}>
                             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                                 <polyline points="23 6 13.5 15.5 8.5 10.5 1 18" />
                                 <polyline points="17 6 23 6 23 12" />
@@ -130,7 +128,7 @@ export default function Sidebar({ collapsed, setCollapsed }) {
                             {!collapsed && <span>Growth & Traffic</span>}
                         </NavLink>
                     )}
-                </div>
+                </nav>
             </div>
 
             {/* ─── Bottom Status & Sign Out ─── */}
