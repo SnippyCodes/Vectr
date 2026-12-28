@@ -1,0 +1,326 @@
+.landing-root {
+    min-height: 100vh;
+    background: #0e1218;
+    color: #eceff4;
+    overflow-x: clip;
+}
+
+/* ── Sticky Top Header + Scroll Progress Hairline ── */
+.landing-header {
+    position: sticky;
+    top: 0;
+    z-index: 40;
+    height: 74px;
+    background: rgba(18, 23, 31, 0.92);
+    backdrop-filter: blur(10px);
+    border-bottom: 1px solid #202835;
+}
+
+.landing-header-inner {
+    max-width: 1280px;
+    height: 100%;
+    margin: 0 auto;
+    padding: 0 clamp(20px, 4vw, 48px);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+}
+
+.landing-progress-track {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: -1px;
+    height: 2px;
+    pointer-events: none;
+}
+
+.landing-progress-bar {
+    height: 100%;
+    width: 100%;
+    transform-origin: left center;
+    transform: scaleX(var(--scroll-progress, 0));
+    background: linear-gradient(90deg, #579dff 0%, #4bce97 100%);
+    will-change: transform;
+}
+
+.landing-wrap {
+    max-width: 1280px;
+    margin: 0 auto;
+    padding-left: clamp(20px, 4vw, 48px);
+    padding-right: clamp(20px, 4vw, 48px);
+}
+
+/* ── Crisp Scroll Reveal ── */
+.reveal {
+    opacity: 0;
+    transform: translate3d(0, 22px, 0);
+    transition: opacity 0.6s cubic-bezier(0.16, 1, 0.3, 1),
+                transform 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+    will-change: opacity, transform;
+}
+
+.reveal.is-visible {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+}
+
+.reveal-delay-1 { transition-delay: 80ms; }
+
+/* ── Hero ── */
+.landing-hero {
+    min-height: calc(100vh - 74px);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding-top: 48px;
+    padding-bottom: 36px;
+}
+
+.landing-hero-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(260px, 0.85fr);
+    align-items: center;
+    gap: 40px;
+}
+
+.landing-hero-enter {
+    animation: heroRise 0.55s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.landing-hero-enter-2 { animation-delay: 70ms; }
+.landing-hero-enter-3 { animation-delay: 140ms; }
+.landing-hero-enter-4 { animation-delay: 210ms; }
+
+@keyframes heroRise {
+    from { opacity: 0; transform: translate3d(0, 18px, 0); }
+    to   { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+.landing-hero-title {
+    margin-top: 16px;
+    font-size: clamp(40px, 5vw, 68px);
+    font-weight: 700;
+    letter-spacing: -0.04em;
+    line-height: 1.03;
+    color: #eceff4;
+}
+
+.landing-hero-title span {
+    display: block;
+    color: #8ab4f0;
+}
+
+.landing-hero-sub {
+    margin-top: 22px;
+    max-width: 520px;
+    font-size: 16px;
+    line-height: 1.6;
+    color: #b2bac6;
+}
+
+.landing-hero-art {
+    display: flex;
+    justify-content: flex-end;
+    transform: translate3d(0, calc(var(--hero-scroll, 0) * -42px), 0)
+               scale(calc(1 - var(--hero-scroll, 0) * 0.04));
+    opacity: calc(1 - var(--hero-scroll, 0) * 0.35);
+    will-change: transform, opacity;
+}
+
+.landing-hero-art img {
+    width: 100%;
+    max-width: 470px;
+    height: auto;
+    display: block;
+}
+
+.landing-scroll-cue {
+    margin-top: 52px;
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: #848e9c;
+    text-decoration: none;
+    align-self: flex-start;
+    transition: color 0.15s ease;
+}
+
+.landing-scroll-cue:hover { color: #eceff4; }
+.landing-scroll-cue svg { animation: cueBob 2s ease-in-out infinite; }
+
+@keyframes cueBob {
+    0%, 100% { transform: translateY(0); }
+    50%      { transform: translateY(4px); }
+}
+
+/* ── Sticky Scroll Story Rail ── */
+.story-section {
+    border-top: 1px solid #1e2633;
+    padding: 96px 0;
+}
+
+.story-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
+    gap: 56px;
+    align-items: start;
+}
+
+.story-steps {
+    position: relative;
+    padding-left: 28px;
+}
+
+.story-rail {
+    position: absolute;
+    left: 0;
+    top: 12px;
+    bottom: 12px;
+    width: 2px;
+    background: #1f2836;
+    border-radius: 9999px;
+    overflow: hidden;
+}
+
+.story-rail-fill {
+    width: 100%;
+    height: 100%;
+    transform-origin: top center;
+    transform: scaleY(var(--story-progress, 0.15));
+    background: linear-gradient(180deg, #579dff 0%, #4bce97 100%);
+    transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.story-step {
+    min-height: 46vh;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding: 28px 0;
+    opacity: 0.42;
+    transform: translate3d(0, 10px, 0);
+    transition: opacity 0.38s cubic-bezier(0.16, 1, 0.3, 1),
+                transform 0.38s cubic-bezier(0.16, 1, 0.3, 1);
+    cursor: pointer;
+}
+
+.story-step.is-active {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+}
+
+.story-step-dot {
+    position: absolute;
+    left: -32px;
+    width: 10px;
+    height: 10px;
+    border-radius: 9999px;
+    background: #1d2431;
+    border: 2px solid #354257;
+    transition: background-color 0.25s ease, border-color 0.25s ease, transform 0.25s ease;
+}
+
+.story-step.is-active .story-step-dot {
+    background: #579dff;
+    border-color: #8ab4f0;
+    transform: scale(1.25);
+}
+
+.story-step-kicker {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    letter-spacing: 0.08em;
+    color: #8ab4f0;
+}
+
+.story-step h2 {
+    margin-top: 10px;
+    font-size: clamp(26px, 2.8vw, 36px);
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    line-height: 1.14;
+    color: #eceff4;
+}
+
+.story-step p {
+    margin-top: 14px;
+    font-size: 15px;
+    line-height: 1.6;
+    color: #b2bac6;
+    max-width: 440px;
+}
+
+.story-stage-wrap {
+    position: sticky;
+    top: 122px;
+}
+
+.story-stage {
+    position: relative;
+    min-height: 410px;
+    background: #0e1218;
+    border: 1px solid #222c3c;
+    border-radius: 16px;
+    overflow: hidden;
+}
+
+.story-panel {
+    position: absolute;
+    inset: 0;
+    padding: 28px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 18px;
+    opacity: 0;
+    transform: translate3d(0, 20px, 0) scale(0.985);
+    pointer-events: none;
+    transition: opacity 0.42s cubic-bezier(0.16, 1, 0.3, 1),
+                transform 0.42s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.story-panel.is-active {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+    pointer-events: auto;
+}
+
+/* ── Global Map Arc Draw (SVG pathLength="1") ── */
+.map-arc {
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+    transition: stroke-dashoffset 1.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.is-visible .map-arc { stroke-dashoffset: 0; }
+.is-visible .map-arc-delay-1 { transition-delay: 180ms; }
+.is-visible .map-arc-delay-2 { transition-delay: 360ms; }
+.is-visible .map-arc-delay-3 { transition-delay: 540ms; }
+
+@media (max-width: 960px) {
+    .landing-hero { min-height: auto; padding-top: 40px; }
+    .landing-hero-grid, .story-grid { grid-template-columns: 1fr; }
+    .landing-hero-art { justify-content: flex-start; transform: none; opacity: 1; }
+    .landing-hero-art img { max-width: 340px; }
+    .story-steps { padding-left: 0; }
+    .story-rail, .story-step-dot { display: none; }
+    .story-step { min-height: auto; opacity: 1; transform: none; padding: 20px 0; }
+    .story-stage-wrap { position: static; }
+    .story-stage { min-height: 360px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .reveal, .story-step, .story-panel, .landing-hero-enter,
+    .landing-hero-art, .landing-scroll-cue svg, .map-arc {
+        animation: none !important;
+        transition: none !important;
+        opacity: 1 !important;
+        transform: none !important;
+        stroke-dashoffset: 0 !important;
+    }
+    .landing-progress-bar { display: none; }
+}
