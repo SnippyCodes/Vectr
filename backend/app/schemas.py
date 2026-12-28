@@ -1,4 +1,4 @@
-from typing import List, Optional
+from typing import List, Literal, Optional
 from pydantic import BaseModel, Field
 
 
@@ -137,31 +137,30 @@ class IssueListResponse(BaseModel):
 
 # Tier 5 - AI Integration
 class ChatMessage(BaseModel):
-    role: str
-    content: str
+    role: Literal["user", "assistant"]
+    content: str = Field(min_length=1, max_length=16000)
 
 
 class CondensedIssue(BaseModel):
-    number: int
-    title: str
-    state: str
-    labels: List[str]
-    issue_body: Optional[str] = None
+    number: int = Field(gt=0)
+    title: str = Field(max_length=1024)
+    state: str = Field(max_length=32)
+    labels: List[str] = Field(max_length=100)
+    issue_body: Optional[str] = Field(default=None, max_length=65536)
 
 
 class PRContext(BaseModel):
-    pr_title: str = ""
-    pr_body: str = ""
-    code_diff: str = ""
-    commits: str = ""
+    pr_title: str = Field(default="", max_length=1024)
+    pr_body: str = Field(default="", max_length=65536)
+    code_diff: str = Field(default="", max_length=120000)
+    commits: str = Field(default="", max_length=32000)
 
 
 class AskNovaRequest(BaseModel):
-    repo_name: str
-    active_issue_number: Optional[int] = None
-    user_email: Optional[str] = None
-    issues_context: List[CondensedIssue]
-    messages: List[ChatMessage]
+    repo_name: str = Field(max_length=150)
+    active_issue_number: Optional[int] = Field(default=None, gt=0)
+    issues_context: List[CondensedIssue] = Field(max_length=50)
+    messages: List[ChatMessage] = Field(min_length=1, max_length=16)
     pr_context: Optional[PRContext] = None
 
 
@@ -171,6 +170,8 @@ class UpdatedPR(BaseModel):
 
 
 class AskNovaResponse(BaseModel):
+    run_id: str
+    sources: List[str]
     reply: str
     updated_approach: Optional[str] = None
     updated_pr: Optional[UpdatedPR] = None

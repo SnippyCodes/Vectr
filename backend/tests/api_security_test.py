@@ -23,6 +23,31 @@ def client():
     return TestClient(app)
 
 
+def test_nova_key_and_model_routing(client, monkeypatch):
+    monkeypatch.setenv("USE_NOVA", "true")
+    token = client.post("/user/signup", json={
+        "email": "chat@example.com", "password": "strong-password-1", "level": "Intermediate",
+    }).json()["access_token"]
+    headers = {"Authorization": f"Bearer {token}", "X-AI-Provider": "groq",
+               "X-AI-Key": "gsk_test_fixture", "X-AI-Model": "gsk_test_fixture"}
+    body = {"repo_name": "octocat/hello-world", "issues_context": [],
+            "messages": [{"role": "user", "content": "How should I start?"}]}
+    with patch("app.services.ai_service.httpx.post") as post:
+        res = client.post("/nova/ask", headers=headers, json=body)
+        assert res.json()["detail"] == {"ai_error": "invalid_model"}
+        post.assert_not_called()
+        headers["X-AI-Model"] = "llama-3.3-70b-versatile"
+        post.return_value = httpx.Response(401, text="gsk_test_fixture")
+        res = client.post("/nova/ask", headers=headers, json=body)
+        assert res.status_code == 502
+        assert res.json() == {"detail": {"ai_error": "invalid_key"}}
+        post.assert_called_once()
+        assert post.call_args.kwargs["headers"]["Authorization"] == "Bearer gsk_test_fixture"
+        assert post.call_args.kwargs["json"]["model"] == headers["X-AI-Model"]
+        post.return_value = httpx.Response(200, json={"choices": [{"message": {"content": "Run the tests."}}]})
+        assert client.post("/nova/ask", headers=headers, json=body).json()["reply"] == "Run the tests."
+
+
 def test_health_and_root(client):
     res = client.get("/health")
     assert res.status_code == 200

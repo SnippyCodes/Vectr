@@ -1,3 +1,4 @@
+import { keyError, redactCredentials } from '../services/aiInputs';
 import { useState } from 'react';
 import { useLLM } from '../context/LLMProviderContext';
 import { useToast } from './Toast';
@@ -28,14 +29,7 @@ export default function LLMKeyVaultSection() {
         return initial;
     });
 
-    const [customInputs, setCustomInputs] = useState(() => {
-        const initial = {};
-        Object.entries(providers).forEach(([id, p]) => {
-            initial[id] = p.customModel || '';
-        });
-        return initial;
-    });
-
+    const [customInputs, setCustomInputs] = useState({});
     const [showKey, setShowKey] = useState({});
 
     const handleInputChange = (providerId, field, value) => {
@@ -46,19 +40,25 @@ export default function LLMKeyVaultSection() {
     };
 
     const handleSaveKey = (providerId) => {
-        const data = keyInputs[providerId] || {};
-        updateProviderKey(providerId, data);
-        showToast(`${providers[providerId]?.name} credentials set for this tab.`, 'success');
-    };
-
-    const handleApplyCustomModel = (providerId) => {
-        const customVal = (customInputs[providerId] || '').trim();
-        if (!customVal) {
-            showToast('Please enter a valid model ID', 'error');
-            return;
+        const data = { ...keyInputs[providerId] };
+        data.apiKey = data.apiKey.trim();
+        if (providerId !== 'nova') {
+            const error = keyError(providerId, data.apiKey);
+            if (error) return showToast(error, 'error');
+        } else if (!data.awsAccessKey.trim() || !data.awsSecretKey.trim()) {
+            return showToast('Enter both AWS credentials.', 'error');
         }
-        setCustomModelForProvider(providerId, customVal);
-        showToast(`Active model for ${providers[providerId]?.name} set to ${customVal}`, 'success');
+        const model = customInputs[providerId]?.trim();
+        if (model != null) {
+            if (!/^[a-zA-Z0-9_.:/@+-]{1,180}$/.test(model) || redactCredentials(model) !== model) {
+                return showToast('Enter a model ID or choose a preset.', 'error');
+            }
+            setCustomModelForProvider(providerId, model);
+        }
+        updateProviderKey(providerId, data);
+        setShowKey(prev => ({ ...prev, [providerId]: false }));
+        setActiveProviderId(providerId);
+        showToast(`${providers[providerId].name} selected. Key cleared on refresh.`, 'success');
     };
 
     const freeGatewayList = Object.values(providers).filter((p) => p.category === 'free_gateway');
@@ -70,7 +70,7 @@ export default function LLMKeyVaultSection() {
         const isPrimary = activeProviderId === p.id;
         const configured = isConfigured(p.id);
         const isKnownPreset = p.models?.some((m) => (typeof m === 'string' ? m : m.id) === p.currentModel);
-        const isCustomModelActive = Boolean(p.currentModel && !isKnownPreset);
+        const isCustomModelActive = customInputs[p.id] != null || Boolean(p.currentModel && !isKnownPreset);
 
         return (
             <div
@@ -176,6 +176,8 @@ export default function LLMKeyVaultSection() {
                         <div className="relative">
                             <input
                                 type={isVisible ? 'text' : 'password'}
+                                aria-label={p.name + ' API key'}
+                                autoComplete="off"
                                 value={inputs.apiKey}
                                 onChange={(e) => handleInputChange(p.id, 'apiKey', e.target.value)}
                                 placeholder={p.isFreeTier ? `Paste free ${p.name} key...` : `Paste your ${p.name} key...`}
@@ -196,12 +198,15 @@ export default function LLMKeyVaultSection() {
                     <div>
                         <div className="flex items-center justify-between mb-1">
                             <label className="text-[10px] font-mono uppercase text-[#888888]">Default Model Selection</label>
-                            {isCustomModelActive && <span className="text-[9px] font-mono text-amber-400">Custom Override Active</span>}
+                            {isCustomModelActive && <span className="text-[9px] font-mono text-amber-400">Custom model</span>}
                         </div>
                         <select
+                            aria-label={p.name + ' model'}
                             value={isCustomModelActive ? '__custom__' : p.currentModel}
                             onChange={(e) => {
-                                if (e.target.value !== '__custom__') setModelForProvider(p.id, e.target.value);
+                                const value = e.target.value;
+                                setCustomInputs(prev => ({ ...prev, [p.id]: value === '__custom__' ? '' : undefined }));
+                                if (value !== '__custom__') setModelForProvider(p.id, value);
                             }}
                             className="w-full bg-[#141414] border border-[#262626] focus:border-[#e0681a] rounded-[4px] px-2.5 py-1.5 text-xs font-mono text-white focus:outline-none cursor-pointer"
                         >
@@ -216,35 +221,37 @@ export default function LLMKeyVaultSection() {
                             })}
                             {p.allowCustomModel && (
                                 <option value="__custom__">
-                                    Custom Model ID {isCustomModelActive ? `(${p.currentModel})` : ''}
+                                    Custom model ID
                                 </option>
                             )}
                         </select>
                     </div>
 
-                    {p.allowCustomModel && (
+                    {p.allowCustomModel && isCustomModelActive && (
                         <div className="bg-[#0a0a0a] p-2.5 rounded-[4px] border border-[#1f1f1f] space-y-1.5">
                             <div className="flex items-center justify-between">
                                 <span className="text-[10px] font-mono text-[#888888]">
                                     {p.id === 'openrouter' ? 'Custom OpenRouter Model Slug' : 'Custom Groq Model ID'}
                                 </span>
-                                <span className="text-[9px] font-mono text-zinc-500">Universal Access</span>
+                                <span className="text-[9px] font-mono text-zinc-500">Model name only</span>
                             </div>
                             <div className="flex items-center gap-1.5">
                                 <input
                                     type="text"
                                     value={customInputs[p.id] ?? (isCustomModelActive ? p.currentModel : '')}
-                                    onChange={(e) => setCustomInputs((prev) => ({ ...prev, [p.id]: e.target.value }))}
+                                    aria-label={p.name + ' custom model ID'}
+                                    onChange={(e) => {
+                                        const value = e.target.value;
+                                        if (redactCredentials(value) !== value) {
+                                            showToast('Paste credentials in the API key field above.', 'error');
+                                            return;
+                                        }
+                                        setCustomInputs(prev => ({ ...prev, [p.id]: value }));
+                                    }}
                                     placeholder={p.id === 'openrouter' ? 'e.g. meta-llama/llama-3.3-70b-instruct:free' : 'e.g. llama-3.1-8b-instant'}
                                     className="flex-1 bg-[#141414] border border-[#262626] focus:border-[#e0681a] rounded-[4px] px-2.5 py-1 text-xs font-mono text-white focus:outline-none"
                                 />
-                                <button
-                                    type="button"
-                                    onClick={() => handleApplyCustomModel(p.id)}
-                                    className="px-2.5 py-1 text-[11px] font-mono bg-zinc-800 hover:bg-zinc-700 text-white rounded-[4px] border border-zinc-700 cursor-pointer transition-colors"
-                                >
-                                    Apply
-                                </button>
+
                             </div>
                         </div>
                     )}
@@ -256,7 +263,7 @@ export default function LLMKeyVaultSection() {
                         onClick={() => handleSaveKey(p.id)}
                         className="cockpit-btn-orange px-4 py-1.5 text-xs font-semibold cursor-pointer"
                     >
-                        Save Key
+                        Save &amp; use
                     </button>
                 </div>
             </div>
@@ -269,7 +276,7 @@ export default function LLMKeyVaultSection() {
                 <div className="flex items-center gap-2">
                     <span className="w-2.5 h-2.5 rounded-[1px] bg-[#e0681a]" />
                     <h2 className="text-lg font-bold font-mono uppercase text-white tracking-wide">
-                        LLM Provider Key Vault & Inference Routing
+                        AI providers and API keys
                     </h2>
                 </div>
                 <p className="text-xs font-mono text-[#888888] mt-1">

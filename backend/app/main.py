@@ -1,3 +1,4 @@
+import os
 from dotenv import load_dotenv
 from pathlib import Path
 backend_env = Path(__file__).resolve().parent.parent / '.env'
@@ -54,6 +55,12 @@ origins = [
     "http://127.0.0.1:5173",  # local dev only
 ]
 
+# Allow a side-by-side local preview without widening production CORS.
+if os.getenv("VECTR_LOCAL_PREVIEW") == "1" and not any(
+    os.getenv(k, "").lower() == "production" for k in ("ENV", "ENVIRONMENT")
+):
+    origins.append("http://localhost:5174")
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=origins,
@@ -81,4 +88,4 @@ def read_root():
 
 @app.get('/health')
 def health_check():
-    return {'status': 'healthy', 'service': 'Vectr API', 'version': '1.0.0'}
+    return {'status': 'healthy', 'service': 'Vectr API', 'version': '1.0.0', 'nova_protocol': 2}

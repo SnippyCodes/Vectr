@@ -1,7 +1,11 @@
 import os
 from typing import Dict, List, Optional
 import httpx
-from dotenv import load_dotenv
+import re
+
+
+class AIError(Exception):
+    """Only stable error codes may cross the provider boundary."""
 
 
 def call_ai_engine(
@@ -16,12 +20,22 @@ def call_ai_engine(
     aws_secret_key: Optional[str] = None,
     aws_region: Optional[str] = None,
 ) -> str:
-    """
-    Unified AI engine router supporting Groq, OpenRouter, Google Gemini, OpenAI, Anthropic, Ollama, and AWS Bedrock.
-    Tries the explicitly requested provider first, then falls back cleanly to configured env providers.
-    """
-    load_dotenv(override=True)
+    """Keep user-supplied credentials and requests with their chosen provider."""
+    if model and (re.match(r"^(gsk_|sk-|AIza|AKIA|ASIA|ghp_|github_pat_)", model, re.I)
+                  or not re.fullmatch(r"[a-zA-Z0-9_.:/@+-]{1,180}", model)):
+        raise AIError("invalid_model")
+    failure = "missing_key"
     active_provider = (provider or os.getenv("AI_PROVIDER", "groq")).lower().strip()
+
+    if active_provider not in {"groq", "openrouter", "gemini", "openai", "ollama", "nova", "bedrock"}:
+        raise AIError("invalid_request")
+    prefixes = {"groq": "gsk_", "openrouter": "sk-or-", "openai": "sk-", "gemini": "AIza"}
+    if api_key and (active_provider not in prefixes or not api_key.startswith(prefixes[active_provider])
+                    or (active_provider == "openai" and api_key.startswith("sk-or-"))
+                    or not api_key.isascii() or any(c.isspace() for c in api_key)):
+        raise AIError("invalid_key")
+    if bool(aws_access_key) != bool(aws_secret_key) or (aws_access_key and active_provider not in {"nova", "bedrock"}):
+        raise AIError("invalid_key")
 
     formatted_messages = []
     if system_prompt:
@@ -49,6 +63,7 @@ def call_ai_engine(
     ]
 
     def _post_chat(url: str, key: Optional[str], model_candidates: List[str], extra_hdrs: Optional[dict] = None) -> Optional[str]:
+        nonlocal failure
         headers = {"Content-Type": "application/json"}
         if key:
             headers["Authorization"] = f"Bearer {key}"
@@ -64,20 +79,29 @@ def call_ai_engine(
                     url,
                     headers=headers,
                     json={"model": m, "messages": formatted_messages, "temperature": temperature, "max_tokens": max_tokens},
-                    timeout=45.0,
+                    timeout=httpx.Timeout(20, connect=5),
                 )
                 if res.status_code == 200:
-                    return res.json()["choices"][0]["message"]["content"]
-                print(f"Chat API error ({res.status_code}) on {m} from {url}")
-                if res.status_code == 429:
-                    continue
-                return None
-            except Exception as e:
-                print(f"Connection error to {url}: {e}")
-                return None
+                    content = res.json()["choices"][0]["message"]["content"]
+                    if isinstance(content, str) and content.strip():
+                        return content
+                failure = {
+                    400: "invalid_request", 401: "invalid_key", 402: "no_credit",
+                    403: "access_denied", 404: "invalid_model", 413: "too_large",
+                    429: "rate_limited",
+                }.get(res.status_code, "provider_error")
+                if res.status_code != 429:
+                    break
+            except httpx.TimeoutException:
+                failure = "timeout"
+                break
+            except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError):
+                failure = "provider_error"
+                break
         return None
 
     def _try_provider(target: str, explicit_key: Optional[str], explicit_model: Optional[str]) -> Optional[str]:
+        nonlocal failure
         if target == "groq":
             key = (explicit_key or os.getenv("GROQ_API_KEY", "")).strip()
             if key:
@@ -138,14 +162,17 @@ def call_ai_engine(
                         inferenceConfig={"temperature": temperature},
                     )
                     return response["output"]["message"]["content"][0]["text"]
-                except Exception as e:
-                    print(f"AWS Bedrock fallback error: {e}")
+                except Exception:
+                    failure = "provider_error"
         return None
 
     # 1. Try the explicitly active provider first with caller-provided credentials
     out = _try_provider(active_provider, api_key, model)
     if out:
         return out
+
+    if provider or api_key or aws_access_key or aws_secret_key:
+        raise AIError(failure)
 
     # 2. Fall back through server-configured providers in order (using server env defaults, not mismatched key/model)
     for fallback in ("groq", "openrouter", "gemini", "bedrock"):
@@ -155,8 +182,4 @@ def call_ai_engine(
         if out:
             return out
 
-    return (
-        "Hello! I am Vectr AI Assistant. "
-        "To enable full live AI responses, configure your API key in Settings or `backend/.env` "
-        "(e.g., `GROQ_API_KEY=gsk_...` or `OPENROUTER_API_KEY=sk-or-...`)."
-    )
+    raise AIError(failure)
