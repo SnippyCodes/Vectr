@@ -1,18 +1,28 @@
+import { useLLM } from '../context/LLMProviderContext';
+import { keyError, redactCredentials } from '../services/aiInputs';
 import { useState, useRef, useEffect } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { novaAPI } from '../services/api';
 
-/**
- * Ask Nova AI chat panel. Integrates with Amazon Bedrock via the backend.
- * Can be used standalone on any pageâ€”just pass repo context and issues.
- */
-export default function NovaChat({ repoName = '', issuesContext = [], activeIssueNumber = null, externalMessages, setExternalMessages, onApproachUpdate = null, onPRUpdate = null, prContext = null }) {
-    // If externalMessages is provided, act as a controlled component, else use internal state.
+export default function NovaChat({
+    repoName = '',
+    issuesContext = [],
+    activeIssueNumber = null,
+    externalMessages,
+    setExternalMessages,
+    onApproachUpdate = null,
+    onPRUpdate = null,
+    prContext = null,
+}) {
     const [internalMessages, setInternalMessages] = useState([]);
     const messages = externalMessages !== undefined ? externalMessages : internalMessages;
     const setMessages = setExternalMessages || setInternalMessages;
-    
+
+    const { activeProvider, isConfigured, updateProviderKey } = useLLM();
+    const [proposal, setProposal] = useState(null);
+    const [error, setError] = useState('');
+    const [editingKey, setEditingKey] = useState(false);
     const [input, setInput] = useState('');
     const [loading, setLoading] = useState(false);
     const chatEndRef = useRef(null);
@@ -25,29 +35,27 @@ export default function NovaChat({ repoName = '', issuesContext = [], activeIssu
 
     if (!isNovaEnabled) {
         return (
-            <div className="nova-card flex flex-col h-full overflow-hidden items-center justify-center p-6 text-center">
-                <div className="w-12 h-12 rounded-xl bg-cyan-500/10 border border-cyan-500/20 flex items-center justify-center text-cyan-400 mb-4">
-                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                        <rect x="3" y="11" width="18" height="10" rx="2" />
-                        <circle cx="12" cy="5" r="2" />
-                        <path d="M12 7v4" />
-                        <line x1="8" y1="16" x2="8" y2="16.01" />
-                        <line x1="16" y1="16" x2="16.01" y2="16.01" />
-                    </svg>
-                </div>
-                <h3 className="text-lg font-semibold text-text-primary mb-2">Amazon Nova is Disabled</h3>
-                <p className="text-text-muted text-sm max-w-xs">
-                    AI functionality is currently turned off in your environment variables. 
-                    Search and summarize features rely on Nova. Set VITE_USE_NOVA=true to enable.
+            <div className="bg-bg-shell border border-border-default rounded-xl flex flex-col h-full overflow-hidden items-center justify-center p-6 text-center">
+                <img src="/figma/vectr-mark.svg" alt="" width="32" height="32" className="mb-3 opacity-80" />
+                <h3 className="text-base font-semibold text-text-primary mb-1.5">Nova is disabled</h3>
+                <p className="text-text-secondary text-xs max-w-xs leading-relaxed">
+                    AI features are turned off in environment configuration. Set <code className="font-mono text-accent-blue">VITE_USE_NOVA=true</code> to enable.
                 </p>
             </div>
         );
     }
 
-    const sendMessage = async () => {
-        const trimmed = input.trim();
-        if (!trimmed || loading) return;
+    const sendMessage = async (question = input) => {
+        const trimmed = question.trim();
+        if (!trimmed || loading || editingKey) return;
 
+        if (redactCredentials(trimmed) !== trimmed) {
+            setInput('');
+            setError('Use the key field above for credentials. Nothing was sent.');
+            return;
+        }
+        setError('');
+        setProposal(null);
         const userMsg = { role: 'user', content: trimmed };
         const newMessages = [...messages, userMsg];
         setMessages(newMessages);
@@ -56,91 +64,134 @@ export default function NovaChat({ repoName = '', issuesContext = [], activeIssu
 
         try {
             const res = await novaAPI.ask(repoName, issuesContext, newMessages, activeIssueNumber, prContext);
-            
-            let chatReply = res.reply;
-            
-            // If Nova updated the PR, show a clean confirmation in chat instead of the full PR content
-            if (res.updated_pr && onPRUpdate) {
-                onPRUpdate(res.updated_pr);
-                // Nova often repeats the PR as plain text â€” if the leftover reply is long, it's likely
-                // just the PR content repeated. Replace with a brief confirmation.
-                const trimmed = chatReply.trim();
-                if (!trimmed || trimmed.length > 200) {
-                    chatReply = 'âœ… I\'ve updated your Pull Request draft. Check the PR block on the left!';
-                }
-                // else: short reply is likely a brief explanation â€” keep it
-            }
-            
-            setMessages(prev => [...prev, { role: 'assistant', content: chatReply }]);
-            
-            if (res.updated_approach && onApproachUpdate) {
-                onApproachUpdate(res.updated_approach);
+
+            setMessages([
+                ...newMessages,
+                { role: 'assistant', content: res.reply, sources: res.sources, runId: res.run_id },
+            ]);
+            if ((res.updated_pr && onPRUpdate) || (res.updated_approach && onApproachUpdate)) {
+                setProposal(res);
             }
         } catch (err) {
-            setMessages(prev => [...prev, {
-                role: 'assistant',
-                content: `Sorry, I couldn't process that request. ${err.message || 'Please try again.'}`
-            }]);
+            setMessages(messages);
+            setInput(trimmed);
+            setError(err.message || 'No response. Send your question again.');
         } finally {
             setLoading(false);
         }
     };
 
     const handleKeyDown = (e) => {
-        if (e.key === 'Enter' && !e.shiftKey) {
+        if (!e.nativeEvent.isComposing && e.key === 'Enter' && !e.shiftKey) {
             e.preventDefault();
             sendMessage();
         }
     };
 
     const clearChat = () => {
+        setProposal(null);
         setMessages([]);
+        setError('');
     };
 
+    const repoShort = repoName ? repoName.split('/').pop() : '';
+    const subtitle = activeIssueNumber && repoShort
+        ? `AI mentor · ${repoShort} #${activeIssueNumber}`
+        : `${activeProvider.name} · ${isConfigured(activeProvider.id) ? 'Key active' : 'Server defaults'}`;
+
     return (
-        <div className="nova-card flex flex-col h-full overflow-hidden">
+        <div className="bg-bg-shell border border-border-default rounded-xl flex flex-col h-full overflow-hidden">
             {/* Header */}
-            <div className="flex items-center justify-between py-3 px-4" style={{ borderBottom: '1px solid rgba(30,58,95,0.5)' }}>
-                <h3 className="text-lg font-semibold" style={{ color: '#ec4899' }}>Ask Nova!</h3>
-                {messages.length > 0 && (
-                    <button
-                        onClick={clearChat}
-                        className="text-text-muted hover:text-text-primary text-xs transition-colors"
-                        aria-label="Clear chat"
-                    >
-                        Clear
-                    </button>
-                )}
+            <div className="flex items-center justify-between gap-2 px-5 py-4 border-b border-[#1f2734]">
+                <div className="flex items-center gap-3 min-w-0">
+                    <img src="/figma/vectr-mark.svg" alt="" width="24" height="24" className="shrink-0" />
+                    <div className="min-w-0">
+                        <h3 className="text-[15px] font-semibold text-text-primary leading-tight">Nova</h3>
+                        <p className="text-[12px] text-text-muted truncate">{subtitle}</p>
+                    </div>
+                </div>
+                <div className="flex items-center gap-3 shrink-0">
+                    <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-medium text-accent-emerald">
+                        <span className="w-1.5 h-1.5 rounded-full bg-accent-emerald" />
+                        Online
+                    </span>
+                    {activeProvider.id !== 'nova' && (
+                        <button
+                            type="button"
+                            className="text-[11px] text-accent-blue hover:underline cursor-pointer"
+                            aria-expanded={editingKey}
+                            disabled={loading}
+                            onClick={() => setEditingKey(!editingKey)}
+                        >
+                            {editingKey ? 'Cancel' : isConfigured(activeProvider.id) ? 'Key' : 'Add key'}
+                        </button>
+                    )}
+                    {messages.length > 0 && (
+                        <button
+                            type="button"
+                            disabled={loading}
+                            onClick={clearChat}
+                            className="text-[11px] text-text-muted hover:text-text-primary cursor-pointer"
+                            aria-label="Clear chat"
+                        >
+                            Clear
+                        </button>
+                    )}
+                </div>
             </div>
 
+            {editingKey && activeProvider.id !== 'nova' && (
+                <form
+                    className="px-4 py-3 border-b border-[#1f2734] bg-bg-card text-xs text-text-secondary"
+                    onSubmit={(event) => {
+                        event.preventDefault();
+                        const field = event.currentTarget.elements.apiKey;
+                        const apiKey = field.value.trim();
+                        const problem = keyError(activeProvider.id, apiKey);
+                        if (problem) {
+                            field.setCustomValidity(problem);
+                            field.reportValidity();
+                            return;
+                        }
+                        updateProviderKey(activeProvider.id, { apiKey });
+                        setEditingKey(false);
+                        setError('');
+                    }}
+                >
+                    <label className="block">
+                        <span className="text-text-muted">{activeProvider.name} API key (cleared on refresh)</span>
+                        <input
+                            className="v-input mt-2 py-2 text-xs"
+                            type="password"
+                            name="apiKey"
+                            required
+                            autoComplete="off"
+                            onInput={(event) => event.target.setCustomValidity('')}
+                        />
+                    </label>
+                    <button type="submit" className="v-btn-primary v-btn-sm mt-2">Use key</button>
+                </form>
+            )}
+
             {/* Messages */}
-            <div className="flex-1 overflow-y-auto px-3 py-2 space-y-3 min-h-[200px]">
+            <div role="log" aria-label="Conversation" className="flex-1 overflow-y-auto px-4 py-4 space-y-3 min-h-0 [overflow-wrap:anywhere]">
                 {messages.length === 0 && (
-                    <div className="flex flex-col items-center justify-center h-full text-center space-y-3 py-8">
-                        <div className="w-10 h-10 rounded-xl bg-cyan-500/10 border border-cyan-500/20 flex items-center justify-center text-cyan-400">
-                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                                <rect x="3" y="11" width="18" height="10" rx="2" />
-                                <circle cx="12" cy="5" r="2" />
-                                <path d="M12 7v4" />
-                                <line x1="8" y1="16" x2="8" y2="16.01" />
-                                <line x1="16" y1="16" x2="16.01" y2="16.01" />
-                            </svg>
+                    <div className="flex flex-col items-start justify-center h-full space-y-3 px-1">
+                        <div className="rounded-xl bg-bg-well border border-[#242e3e] px-4 py-3 text-[13px] text-text-secondary leading-relaxed max-w-[92%]">
+                            {prContext
+                                ? 'Ask Nova to review your diff, tighten the PR summary, or draft maintainer-ready verification notes.'
+                                : 'Ask Nova why a change is needed, which files to edit, or how to verify your fix locally.'}
                         </div>
-                        <p className="text-text-muted text-sm">Ask Nova about issues, code, or contribution strategies</p>
-                        <div className="flex flex-wrap gap-2 justify-center">
-                            {(prContext ? [
-                                'Review my PR',
-                                'Improve my PR description',
-                                'Make the PR title more descriptive',
-                            ] : [
-                                'Summarize this issue',
-                                'How should I approach this?',
-                                'What files should I modify?',
-                            ]).map(q => (
+                        <div className="flex flex-wrap gap-2">
+                            {(prContext
+                                ? ['Draft a PR from my changes', 'Review my PR', 'Improve my PR description']
+                                : ['Summarize this issue', 'Propose a step-by-step plan and tests', 'What files should I modify?']
+                            ).map((q) => (
                                 <button
                                     key={q}
-                                    onClick={() => { setInput(q); }}
-                                    className="text-xs px-3 py-1.5 rounded-full border border-border-default/50 text-text-secondary hover:text-accent-cyan hover:border-accent-cyan/30 transition-colors"
+                                    type="button"
+                                    onClick={() => sendMessage(q)}
+                                    className="text-xs px-3 py-1.5 rounded-lg border border-[#283244] bg-bg-card text-text-secondary hover:text-text-primary hover:border-[#3c4b64] transition-colors cursor-pointer"
                                 >
                                     {q}
                                 </button>
@@ -148,59 +199,102 @@ export default function NovaChat({ repoName = '', issuesContext = [], activeIssu
                         </div>
                     </div>
                 )}
+
                 {messages.map((msg, i) => (
                     <div
                         key={i}
-                        className={`rounded-lg p-3 text-sm fade-in whitespace-pre-wrap ${msg.role === 'user'
-                                ? 'bg-bg-panel ml-6 text-text-primary'
-                                : 'mr-6 text-text-secondary'
-                            }`}
-                        style={msg.role === 'assistant' ? { background: 'rgba(19,29,47,0.8)' } : {}}
+                        className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
                     >
-                        {msg.role === 'assistant' ? (
-                            <div className="markdown-body">
-                                <ReactMarkdown remarkPlugins={[remarkGfm]}>{msg.content}</ReactMarkdown>
-                            </div>
-                        ) : (
-                            msg.content
-                        )}
+                        <div
+                            className={`rounded-xl px-4 py-3 text-[13px] leading-relaxed max-w-[90%] ${
+                                msg.role === 'user'
+                                    ? 'bg-[#232d3d] text-text-primary border border-[#303d52]'
+                                    : 'bg-bg-well text-text-secondary border border-[#242e3e]'
+                            }`}
+                        >
+                            {msg.role === 'assistant' ? (
+                                <div className="markdown-body !text-[13px] !leading-relaxed">
+                                    <ReactMarkdown skipHtml disallowedElements={['img']} remarkPlugins={[remarkGfm]}>
+                                        {msg.content}
+                                    </ReactMarkdown>
+                                    {msg.sources?.length > 0 && (
+                                        <p className="mt-2 pt-2 border-t border-[#263041] font-mono text-[10px] text-accent-blue" title={msg.runId}>
+                                            Context · {msg.sources.join(' · ')}
+                                        </p>
+                                    )}
+                                </div>
+                            ) : (
+                                <span className="whitespace-pre-wrap">{msg.content}</span>
+                            )}
+                        </div>
                     </div>
                 ))}
+
                 {loading && (
-                    <div className="flex items-center gap-2 text-text-muted text-sm p-3">
-                        <div className="flex gap-1">
-                            <span className="w-2 h-2 bg-accent-cyan rounded-full animate-bounce" style={{ animationDelay: '0ms' }} />
-                            <span className="w-2 h-2 bg-accent-cyan rounded-full animate-bounce" style={{ animationDelay: '150ms' }} />
-                            <span className="w-2 h-2 bg-accent-cyan rounded-full animate-bounce" style={{ animationDelay: '300ms' }} />
-                        </div>
+                    <div className="flex items-center gap-2 text-text-muted text-xs px-3 py-2">
+                        <span className="dot-wave text-accent-blue">
+                            <span /><span /><span />
+                        </span>
                         Nova is thinking...
                     </div>
+                )}
+
+                {proposal && (
+                    <section className="rounded-xl border border-[#365078] bg-bg-card p-3.5 text-xs text-text-primary">
+                        <h4 className="font-semibold">{proposal.updated_pr?.pr_title || 'Proposed approach'}</h4>
+                        <p className="my-2.5 text-text-secondary whitespace-pre-wrap max-h-40 overflow-y-auto">
+                            {proposal.updated_pr?.pr_body || proposal.updated_approach}
+                        </p>
+                        <div className="flex items-center gap-2">
+                            <button
+                                type="button"
+                                className="v-btn-primary v-btn-sm"
+                                onClick={() => {
+                                    if (proposal.updated_pr) onPRUpdate(proposal.updated_pr);
+                                    else onApproachUpdate(proposal.updated_approach);
+                                    setProposal(null);
+                                }}
+                            >
+                                {proposal.updated_pr ? 'Apply to draft' : 'Use approach'}
+                            </button>
+                            <button type="button" className="v-btn-secondary v-btn-sm" onClick={() => setProposal(null)}>
+                                Discard
+                            </button>
+                        </div>
+                    </section>
                 )}
                 <div ref={chatEndRef} />
             </div>
 
-            {/* Input */}
-            <div className="p-3 flex items-center gap-2" style={{ borderTop: '1px solid rgba(30,58,95,0.5)' }}>
-                <input
-                    type="text"
-                    value={input}
-                    onChange={e => setInput(e.target.value)}
-                    onKeyDown={handleKeyDown}
-                    placeholder="Ask Nova..."
-                    className="input-dark flex-1 text-sm !rounded-lg !py-2"
-                    disabled={loading}
-                    aria-label="Ask Nova a question"
-                />
-                <button
-                    onClick={sendMessage}
-                    disabled={loading || !input.trim()}
-                    className="text-accent-cyan hover:text-accent-green transition-colors disabled:opacity-30 disabled:cursor-not-allowed shrink-0"
-                    aria-label="Send message"
-                >
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
-                        <path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z" />
-                    </svg>
-                </button>
+            {error && <p role="alert" className="px-4 py-2 text-xs text-amber-200 border-t border-[#1f2734]">{error}</p>}
+
+            {/* Composer */}
+            <div className="p-4 border-t border-[#1f2734]">
+                <div className="flex items-center gap-2 rounded-xl bg-bg-canvas border border-[#283244] pl-3.5 pr-1.5 py-1.5 focus-within:border-[#579dff] transition-colors">
+                    <input
+                        type="text"
+                        value={input}
+                        onChange={(e) => setInput(e.target.value)}
+                        onKeyDown={handleKeyDown}
+                        maxLength={4000}
+                        placeholder="Ask Nova a question..."
+                        className="min-w-0 flex-1 bg-transparent border-none outline-none text-[13px] text-text-primary placeholder:text-text-muted py-1.5"
+                        disabled={loading}
+                        aria-label="Ask Nova a question"
+                    />
+                    <button
+                        type="button"
+                        onClick={() => sendMessage()}
+                        disabled={loading || editingKey || !input.trim()}
+                        className="w-9 h-9 rounded-lg bg-[#579dff] text-[#091e42] flex items-center justify-center hover:bg-[#70adff] disabled:opacity-40 disabled:cursor-not-allowed shrink-0 transition-colors cursor-pointer"
+                        aria-label="Send message"
+                    >
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                            <line x1="12" y1="19" x2="12" y2="5" />
+                            <polyline points="5 12 12 5 19 12" />
+                        </svg>
+                    </button>
+                </div>
             </div>
         </div>
     );

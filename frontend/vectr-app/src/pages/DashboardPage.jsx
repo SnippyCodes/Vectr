@@ -1,14 +1,10 @@
 import { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { useLLM } from '../context/LLMProviderContext';
 import { dashboardAPI, repoAPI } from '../services/api';
 import { ROUTES, buildIssuePath } from '../constants';
 import { isValidRepoSlug, setPendingRepoRedirect } from '../lib/analytics';
-import StatusBadge from '../components/StatusBadge';
 import CommitMap from '../components/CommitMap';
-import WorldMap from '../components/ui/world-map';
-import ProviderIcon from '../components/ProviderIcon';
 import './dashboard.css';
 
 const projects = [
@@ -17,17 +13,53 @@ const projects = [
     ['facebook/react', 'React', 'JavaScript', 'Build interfaces with components.', 'react/react-original'],
     ['vercel/next.js', 'Next.js', 'TypeScript', 'Ship full-stack React apps.', 'nextjs/nextjs-original'],
 ];
-const routes = [
-    { start: { lat: 37, lng: -122 }, end: { lat: 51, lng: 0 } },
-    { start: { lat: 51, lng: 0 }, end: { lat: 19, lng: 73 } },
-    { start: { lat: 19, lng: 73 }, end: { lat: 36, lng: 139 } },
-    { start: { lat: 37, lng: -122 }, end: { lat: -23, lng: -46 } },
-];
-const map = <div className="project-map" aria-hidden="true"><WorldMap dots={routes} lineColor="#ffb947" /></div>;
+
+function ContributionIcon({ status }) {
+    const normalized = (status || '').toLowerCase();
+    if (normalized.includes('submit') || normalized.includes('accept') || normalized.includes('merged')) {
+        return (
+            <span className="contrib-icon is-done" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                    <polyline points="20 6 9 17 4 12" />
+                </svg>
+            </span>
+        );
+    }
+    if (normalized.includes('draft') || normalized.includes('review')) {
+        return (
+            <span className="contrib-icon" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <line x1="4" y1="9" x2="20" y2="9" />
+                    <line x1="4" y1="15" x2="20" y2="15" />
+                    <line x1="10" y1="3" x2="8" y2="21" />
+                    <line x1="16" y1="3" x2="14" y2="21" />
+                </svg>
+            </span>
+        );
+    }
+    return (
+        <span className="contrib-icon" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <polyline points="6 17 11 12 6 7" />
+                <line x1="13" y1="17" x2="18" y2="17" />
+            </svg>
+        </span>
+    );
+}
+
+function statusMeta(status) {
+    const s = (status || '').toLowerCase();
+    if (s.includes('submit') || s.includes('accept') || s.includes('merged')) {
+        return { label: status || 'Submitted', className: 'is-emerald' };
+    }
+    if (s.includes('draft') || s.includes('review')) {
+        return { label: status || 'Draft ready', className: 'is-muted' };
+    }
+    return { label: status || 'In progress', className: 'is-blue' };
+}
 
 export default function DashboardPage() {
     const { user } = useAuth();
-    const { providers, activeProvider, setActiveProviderId, setModelForProvider } = useLLM();
     const navigate = useNavigate();
     const [dashboard, setDashboard] = useState(null);
     const [loading, setLoading] = useState(true);
@@ -35,7 +67,6 @@ export default function DashboardPage() {
     const [filter, setFilter] = useState('All');
     const [repo, setRepo] = useState('');
     const [queryError, setQueryError] = useState('');
-    const [copyLabel, setCopyLabel] = useState('Copy branch command');
 
     async function refresh() {
         setLoading(true);
@@ -53,16 +84,16 @@ export default function DashboardPage() {
 
     const handleIssueClick = async (repoName, issueNum) => {
         if (!issueNum) return;
-        const [org, repo = ''] = repoName.split('/');
+        const [org, repoSlug = ''] = repoName.split('/');
 
         try {
-            const data = await repoAPI.getRepoIssues(org, repo);
+            const data = await repoAPI.getRepoIssues(org, repoSlug);
             const targetIssue = data.issues?.find((i) => i.number.toString() === issueNum.toString());
-            navigate(buildIssuePath(org, repo, issueNum), {
+            navigate(buildIssuePath(org, repoSlug, issueNum), {
                 state: { issue: targetIssue || { title: `Issue #${issueNum}` }, repoName, issues: data.issues || [] },
             });
         } catch {
-            navigate(buildIssuePath(org, repo, issueNum), { state: { repoName } });
+            navigate(buildIssuePath(org, repoSlug, issueNum), { state: { repoName } });
         }
     };
 
@@ -70,9 +101,9 @@ export default function DashboardPage() {
     const active = dashboard?.working_issues || [];
     const contributions = dashboard?.my_contributions || [];
     const pulls = dashboard?.pull_requests || [];
-    const current = active.find(issue => issue.issue_number);
-    const rows = filter === 'In progress' ? active : filter === 'Pull requests' ? pulls : contributions;
-    const name = dashboard?.user_name || user.githubUsername || user.email.split('@')[0];
+    const rows = filter === 'In progress' ? active : filter === 'Pull requests' ? pulls : (contributions.length ? contributions : active);
+    const handle = dashboard?.user_name || user?.githubUsername || user?.email?.split('@')[0] || 'contributor';
+    const totalCount = String(rows.length).padStart(2, '0');
 
     function openRepo(slug) {
         if (!isValidRepoSlug(slug)) {
@@ -86,113 +117,218 @@ export default function DashboardPage() {
         }
     }
 
-    async function copyBranch() {
-        try {
-            await navigator.clipboard.writeText('git checkout -b fix/' + current.repo_name.replace('/', '-') + '-' + current.issue_number);
-            setCopyLabel('Copied');
-        } catch {
-            setCopyLabel('Clipboard unavailable');
-        }
-    }
-
     return (
-        <div className="workspace">
-            <header className="workspace-bar">
-                <h1>Dashboard</h1>
-                <div className="workspace-tools">
-                    <button onClick={refresh} disabled={loading}>{loading ? 'Syncing…' : 'Refresh'}</button>
-                    <label>
-                        <ProviderIcon providerId={activeProvider.id} className="size-4" />
-                        <select aria-label="AI model" value={JSON.stringify([activeProvider.id, activeProvider.currentModel])}
-                            onChange={event => {
-                                const [id, model] = JSON.parse(event.target.value);
-                                setModelForProvider(id, model);
-                                setActiveProviderId(id);
-                            }}>
-                            {Object.values(providers).map(provider => (
-                                <optgroup key={provider.id} label={provider.name}>
-                                    {provider.models.map(model => <option key={model.id} value={JSON.stringify([provider.id, model.id])}>{model.name}</option>)}
-                                    {provider.customModel && <option value={JSON.stringify([provider.id, provider.customModel])}>{provider.customModel}</option>}
-                                </optgroup>
-                            ))}
-                        </select>
-                    </label>
+        <div className="dash-shell">
+            {error && (
+                <div className="dash-alert" role="alert">
+                    <span>{error}</span>
+                    <button type="button" onClick={refresh} disabled={loading}>Try again</button>
                 </div>
-            </header>
-            {error && <p role="alert">{error} <button onClick={refresh} disabled={loading}>Try again</button></p>}
-            {dashboard?.pat_invalid && <p role="alert">Your GitHub connection expired. <Link to={ROUTES.PAT}>Reconnect GitHub</Link></p>}
-            <section className="workspace-hero">
-                {map}
-                <div>
-                    <p className="eyebrow">{current ? 'Continue working' : 'Welcome, ' + name}</p>
-                    <h2>{current ? current.issue_title : 'Find your next issue'}</h2>
-                    {current ? <>
-                        <p>{current.repo_name} · {current.language}</p>
-                        <div className="task-actions">
-                            <button className="primary" onClick={() => handleIssueClick(current.repo_name, current.issue_number)}>Resume issue</button>
-                            <button onClick={copyBranch}>{copyLabel}</button>
-                        </div>
-                    </> : <>
-                        <p>{connected ? 'Open a GitHub repository to explore its issues.' : 'Connect GitHub to track issues and prepare pull requests.'}</p>
-                        <Link className="primary" to={connected ? ROUTES.CONTRIBUTE : ROUTES.PAT}>{connected ? 'Browse issues' : 'Connect GitHub'}</Link>
-                    </>}
+            )}
+            {dashboard?.pat_invalid && (
+                <div className="dash-alert" role="alert">
+                    <span>Your GitHub connection expired.</span>
+                    <Link to={ROUTES.PAT}>Reconnect GitHub</Link>
+                </div>
+            )}
+
+            {/* ── Hero ── */}
+            <section className="dash-hero">
+                <div className="dash-hero-copy">
+                    <p className="v-eyebrow">
+                        ~/ DASHBOARD <span className="dash-eyebrow-sep">/</span> @{handle}
+                    </p>
+                    <h1 className="dash-hero-title">
+                        Find your next
+                        <span>open source issue.</span>
+                    </h1>
+                    <p className="dash-hero-sub">
+                        Vectr matches you with GitHub issues and guides you from your first edit to a pull request with Nova, your AI mentor.
+                    </p>
+                    <div className="dash-hero-actions">
+                        <Link className="v-btn-primary" to={connected ? ROUTES.CONTRIBUTE : ROUTES.PAT}>
+                            <span>{connected ? 'Find issues' : 'Connect GitHub'}</span>
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                <line x1="5" y1="12" x2="19" y2="12" />
+                                <polyline points="12 5 19 12 12 19" />
+                            </svg>
+                        </Link>
+                    </div>
+                </div>
+                <div className="dash-hero-art" aria-hidden="true">
+                    <img src="/figma/illus-dashboard.svg" alt="" width="520" height="380" className="dash-hero-illus" />
                 </div>
             </section>
-            <section className="workspace-discover">
-                <div className="section-row">
+
+            {/* ── Your Contributions ── */}
+            <section className="dash-section">
+                <div className="dash-section-head">
+                    <h2>Your contributions</h2>
+                    <div className="dash-section-meta">
+                        <div className="dash-tabs" role="group" aria-label="Filter contributions">
+                            {['All', 'In progress', 'Pull requests'].map((label) => (
+                                <button
+                                    key={label}
+                                    type="button"
+                                    aria-pressed={filter === label}
+                                    onClick={() => setFilter(label)}
+                                >
+                                    {label}
+                                </button>
+                            ))}
+                        </div>
+                        <span className="dash-count">{totalCount} / TOTAL</span>
+                    </div>
+                </div>
+
+                {rows.length > 0 ? (
+                    <div className="contrib-list">
+                        {rows.map((item, idx) => {
+                            const issueNum = item.issue_number || item.issue_title?.match(/#(\d+)/)?.[1];
+                            const meta = statusMeta(item.status || (idx === 0 ? 'In progress' : 'Draft ready'));
+                            const isPrimaryRow = idx === 0;
+                            const key = `${item.repo_name}-${issueNum || item.issue_title || idx}`;
+
+                            return (
+                                <article
+                                    key={key}
+                                    className={`contrib-row${isPrimaryRow ? ' is-featured' : ''}`}
+                                >
+                                    <ContributionIcon status={item.status} />
+                                    <div className="contrib-main">
+                                        <div className="contrib-repo">
+                                            <span>{item.repo_name}</span>
+                                            {issueNum && <span className="contrib-num">#{issueNum}</span>}
+                                        </div>
+                                        <h3 className="contrib-title">{item.issue_title || item.title}</h3>
+                                    </div>
+                                    <div className="contrib-side">
+                                        <span className={`contrib-status ${meta.className}`}>{meta.label}</span>
+                                        {isPrimaryRow ? (
+                                            <button
+                                                type="button"
+                                                className="v-btn-secondary v-btn-sm"
+                                                disabled={!issueNum}
+                                                onClick={() => handleIssueClick(item.repo_name, issueNum)}
+                                            >
+                                                <span>Open in Studio</span>
+                                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                                    <line x1="7" y1="17" x2="17" y2="7" />
+                                                    <polyline points="7 7 17 7 17 17" />
+                                                </svg>
+                                            </button>
+                                        ) : (
+                                            <button
+                                                type="button"
+                                                className="contrib-arrow"
+                                                disabled={!issueNum}
+                                                aria-label={`Open ${item.repo_name}${issueNum ? ' #' + issueNum : ''}`}
+                                                onClick={() => handleIssueClick(item.repo_name, issueNum)}
+                                            >
+                                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                                                    <line x1="7" y1="17" x2="17" y2="7" />
+                                                    <polyline points="7 7 17 7 17 17" />
+                                                </svg>
+                                            </button>
+                                        )}
+                                    </div>
+                                </article>
+                            );
+                        })}
+                    </div>
+                ) : (
+                    <div className="dash-empty" role="status">
+                        <div>
+                            <p className="dash-empty-title">
+                                {loading
+                                    ? 'Loading your contributions...'
+                                    : error
+                                        ? 'Contributions unavailable'
+                                        : !connected
+                                            ? 'Connect GitHub to track your contributions.'
+                                            : filter === 'Pull requests'
+                                                ? 'No pull requests submitted yet.'
+                                                : 'No active contributions yet.'}
+                            </p>
+                            <p className="dash-empty-sub">
+                                {connected
+                                    ? 'Pick an issue and Nova will guide you from plan to pull request.'
+                                    : 'Link a GitHub token to sync issues, branches, and PR drafts.'}
+                            </p>
+                        </div>
+                        <Link className="v-btn-secondary v-btn-sm" to={connected ? ROUTES.CONTRIBUTE : ROUTES.PAT}>
+                            {connected ? 'Find issues' : 'Connect GitHub'}
+                        </Link>
+                    </div>
+                )}
+            </section>
+
+            {/* ── Explore Repositories ── */}
+            <section className="dash-section">
+                <div className="dash-section-head">
                     <h2>Explore repositories</h2>
-                    <form onSubmit={event => { event.preventDefault(); openRepo(repo.trim().replace(/^https?:\/\/github\.com\//i, '').replace(/\/$/, '')); }}>
-                        <input aria-label="Repository name or GitHub URL" placeholder="owner/repo or GitHub URL" required value={repo}
-                            onChange={event => { setRepo(event.target.value); setQueryError(''); }} />
-                        <button disabled={loading}>Open</button>
+                    <form
+                        className="dash-repo-form"
+                        onSubmit={(event) => {
+                            event.preventDefault();
+                            openRepo(repo.trim().replace(/^https?:\/\/github\.com\//i, '').replace(/\/$/, ''));
+                        }}
+                    >
+                        <input
+                            aria-label="Repository name or GitHub URL"
+                            placeholder="owner/repo or GitHub URL"
+                            required
+                            value={repo}
+                            onChange={(event) => { setRepo(event.target.value); setQueryError(''); }}
+                        />
+                        <button type="submit" className="v-btn-secondary v-btn-sm" disabled={loading}>Open</button>
                     </form>
                 </div>
-                {queryError && <p role="alert">{queryError}</p>}
-                <div className="project-list">
+                {queryError && <p className="dash-query-error" role="alert">{queryError}</p>}
+                <div className="dash-project-grid">
                     {projects.map(([slug, title, language, description, icon]) => (
-                        <article key={slug}>
-                            <div className="project-title">
-                                <img src={'https://cdn.jsdelivr.net/gh/devicons/devicon/icons/' + icon + '.svg'} width="34" height="34" alt="" />
+                        <article key={slug} className="dash-project-card">
+                            <div className="dash-project-head">
+                                <img src={`https://cdn.jsdelivr.net/gh/devicons/devicon/icons/${icon}.svg`} width="30" height="30" alt="" />
                                 <h3>{title}</h3>
                             </div>
                             <p>{description}</p>
-                            <div className="project-actions">
+                            <div className="dash-project-foot">
                                 <span>{language}</span>
-                                {connected ? <button onClick={() => openRepo(slug)} aria-label={'Find issues in ' + title}>Find issues</button>
-                                    : <a href={'https://github.com/' + slug + '/issues'} target="_blank" rel="noopener noreferrer" aria-label={'View ' + title + ' issues on GitHub'}>View issues</a>}
+                                {connected ? (
+                                    <button type="button" onClick={() => openRepo(slug)} aria-label={`Find issues in ${title}`}>
+                                        Find issues →
+                                    </button>
+                                ) : (
+                                    <a href={`https://github.com/${slug}/issues`} target="_blank" rel="noopener noreferrer" aria-label={`View ${title} issues on GitHub`}>
+                                        View issues ↗
+                                    </a>
+                                )}
                             </div>
                         </article>
                     ))}
                 </div>
             </section>
-            <section className="workspace-work">
-                <div className="section-row">
-                    <h2>My work</h2>
-                    <div className="work-tabs" role="group" aria-label="Filter contributions">
-                        {['All', 'In progress', 'Pull requests'].map(label => <button key={label} aria-pressed={filter === label}
-                            onClick={() => setFilter(label)}>{label}</button>)}
+
+            {/* ── GitHub Activity ── */}
+            {connected && (
+                <section className="dash-section">
+                    <div className="dash-section-head">
+                        <h2>GitHub activity</h2>
+                        <div className="dash-section-meta">
+                            <span className="dash-count">
+                                {dashboard.commit_map.reduce((sum, day) => sum + day.count, 0)} CONTRIBUTIONS · {dashboard.stats?.streak_days || 0} DAY STREAK
+                            </span>
+                            <button type="button" className="v-btn-secondary v-btn-sm" onClick={refresh} disabled={loading}>
+                                {loading ? 'Syncing...' : 'Refresh'}
+                            </button>
+                        </div>
                     </div>
-                </div>
-                {rows.length ? rows.map(item => {
-                    const number = item.issue_number || item.issue_title?.match(/#(\d+)/)?.[1];
-                    return <button className="work-row" key={item.repo_name + '-' + (number || item.issue_title)}
-                        disabled={!number} onClick={() => handleIssueClick(item.repo_name, number)}>
-                        <span>{item.issue_title || item.title}<small>{item.repo_name}</small></span>
-                        <StatusBadge status={item.status || 'In Progress'} />
-                    </button>;
-                }) : <div className="work-empty" role="status">
-                    <span>{loading ? 'Loading your work…' : error ? 'Work unavailable' : !connected ? 'Connect GitHub to see your work here.' :
-                        filter === 'Pull requests' ? 'No pull requests yet.' : 'No issues in progress.'}</span>
-                    <Link to={connected ? ROUTES.CONTRIBUTE : ROUTES.PAT}>{connected ? 'Find issues' : 'Connect GitHub'}</Link>
-                </div>}
-            </section>
-            {connected && <section className="workspace-activity">
-                <div className="section-row">
-                    <h2>GitHub activity</h2>
-                    <span>{dashboard.commit_map.reduce((sum, day) => sum + day.count, 0)} contributions · {dashboard.stats?.streak_days || 0} day streak</span>
-                </div>
-                <CommitMap data={dashboard.commit_map} />
-            </section>}
+                    <div className="v-card p-5">
+                        <CommitMap data={dashboard.commit_map} />
+                    </div>
+                </section>
+            )}
         </div>
     );
 }

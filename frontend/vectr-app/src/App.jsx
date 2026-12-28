@@ -5,7 +5,6 @@ import { AuthProvider, useAuth } from './context/AuthContext';
 import { LLMProvider } from './context/LLMProviderContext';
 import { ToastProvider } from './components/Toast';
 import ErrorBoundary from './components/ErrorBoundary';
-import ProtectedRoute from './components/ProtectedRoute';
 import AppLayout from './components/AppLayout';
 import { ROUTES } from './constants';
 import { captureUrlContext, initAnalytics, peekPendingRepoRedirect, trackPageView } from './lib/analytics';
@@ -48,6 +47,11 @@ function LoginGate() {
   if (!user.hasPat) return <Navigate to={ROUTES.PAT} replace />;
   const repo = peekPendingRepoRedirect();
   return <Navigate to={repo ? `${ROUTES.CONTRIBUTE}?repo=${encodeURIComponent(repo)}` : ROUTES.DASHBOARD} replace />;
+}
+
+function ProtectedRoute({ children }) {
+  const { isAuthenticated } = useAuth();
+  return isAuthenticated ? children : <Navigate to={ROUTES.LOGIN} replace />;
 }
 
 function AppRoutes() {
