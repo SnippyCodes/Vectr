@@ -19,12 +19,7 @@ export default function LLMKeyVaultSection() {
     const [keyInputs, setKeyInputs] = useState(() => {
         const initial = {};
         Object.entries(providers).forEach(([id, p]) => {
-            initial[id] = {
-                apiKey: p.apiKey || '',
-                awsAccessKey: p.awsAccessKey || '',
-                awsSecretKey: p.awsSecretKey || '',
-                awsRegion: p.awsRegion || 'us-east-1',
-            };
+            initial[id] = { apiKey: p.apiKey || '' };
         });
         return initial;
     });
@@ -42,12 +37,8 @@ export default function LLMKeyVaultSection() {
     const handleSaveKey = (providerId) => {
         const data = { ...keyInputs[providerId] };
         data.apiKey = data.apiKey.trim();
-        if (providerId !== 'nova') {
-            const error = keyError(providerId, data.apiKey);
-            if (error) return showToast(error, 'error');
-        } else if (!data.awsAccessKey.trim() || !data.awsSecretKey.trim()) {
-            return showToast('Enter both AWS credentials.', 'error');
-        }
+        const error = keyError(providerId, data.apiKey);
+        if (error) return showToast(error, 'error');
         const model = customInputs[providerId]?.trim();
         if (model != null) {
             if (!/^[a-zA-Z0-9_.:/@+-]{1,180}$/.test(model) || redactCredentials(model) !== model) {
@@ -131,68 +122,34 @@ export default function LLMKeyVaultSection() {
                     </span>
                 </div>
 
-                {p.id === 'nova' ? (
-                    <div className="space-y-2">
-                        <div>
-                            <label className="text-[10px] font-mono uppercase text-[#888888] block mb-1">AWS Access Key ID</label>
-                            <input
-                                type="text"
-                                value={inputs.awsAccessKey}
-                                onChange={(e) => handleInputChange(p.id, 'awsAccessKey', e.target.value)}
-                                placeholder="AKIAIOSFODNN7EXAMPLE"
-                                className="w-full bg-[#141414] border border-[#262626] focus:border-[#e0681a] rounded-[4px] px-3 py-1.5 text-xs font-mono text-white focus:outline-none"
-                            />
-                        </div>
-                        <div>
-                            <label className="text-[10px] font-mono uppercase text-[#888888] block mb-1">AWS Secret Access Key</label>
-                            <div className="relative">
-                                <input
-                                    type={isVisible ? 'text' : 'password'}
-                                    value={inputs.awsSecretKey}
-                                    onChange={(e) => handleInputChange(p.id, 'awsSecretKey', e.target.value)}
-                                    placeholder="Optional session override"
-                                    className="w-full bg-[#141414] border border-[#262626] focus:border-[#e0681a] rounded-[4px] px-3 py-1.5 text-xs font-mono text-white focus:outline-none pr-12"
-                                />
-                                <button
-                                    type="button"
-                                    onClick={() => setShowKey((prev) => ({ ...prev, [p.id]: !prev[p.id] }))}
-                                    className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] font-mono text-[#888888] hover:text-white cursor-pointer"
-                                >
-                                    {isVisible ? 'Hide' : 'Show'}
-                                </button>
-                            </div>
-                        </div>
+                <div>
+                    <div className="flex items-center justify-between mb-1">
+                        <label className="text-[10px] font-mono uppercase text-[#888888]">
+                            API Key ({p.keyFormatPrefix}...)
+                        </label>
+                        <a href={p.docsUrl} target="_blank" rel="noopener noreferrer" className="text-[10px] font-mono text-[#e0681a] hover:underline">
+                            {p.isFreeTier ? 'Get Free Key ↗' : 'Get Key ↗'}
+                        </a>
                     </div>
-                ) : (
-                    <div>
-                        <div className="flex items-center justify-between mb-1">
-                            <label className="text-[10px] font-mono uppercase text-[#888888]">
-                                API Key ({p.keyFormatPrefix}...)
-                            </label>
-                            <a href={p.docsUrl} target="_blank" rel="noopener noreferrer" className="text-[10px] font-mono text-[#e0681a] hover:underline">
-                                {p.isFreeTier ? 'Get Free Key ↗' : 'Get Key ↗'}
-                            </a>
-                        </div>
-                        <div className="relative">
-                            <input
-                                type={isVisible ? 'text' : 'password'}
-                                aria-label={p.name + ' API key'}
-                                autoComplete="off"
-                                value={inputs.apiKey}
-                                onChange={(e) => handleInputChange(p.id, 'apiKey', e.target.value)}
-                                placeholder={p.isFreeTier ? `Paste free ${p.name} key...` : `Paste your ${p.name} key...`}
-                                className="w-full bg-[#141414] border border-[#262626] focus:border-[#e0681a] rounded-[4px] px-3 py-1.5 text-xs font-mono text-white focus:outline-none pr-12"
-                            />
-                            <button
-                                type="button"
-                                onClick={() => setShowKey((prev) => ({ ...prev, [p.id]: !prev[p.id] }))}
-                                className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] font-mono text-[#888888] hover:text-white cursor-pointer"
-                            >
-                                {isVisible ? 'Hide' : 'Show'}
-                            </button>
-                        </div>
+                    <div className="relative">
+                        <input
+                            type={isVisible ? 'text' : 'password'}
+                            aria-label={p.name + ' API key'}
+                            autoComplete="off"
+                            value={inputs.apiKey}
+                            onChange={(e) => handleInputChange(p.id, 'apiKey', e.target.value)}
+                            placeholder={p.isFreeTier ? `Paste free ${p.name} key...` : `Paste your ${p.name} key...`}
+                            className="w-full bg-[#141414] border border-[#262626] focus:border-[#e0681a] rounded-[4px] px-3 py-1.5 text-xs font-mono text-white focus:outline-none pr-12"
+                        />
+                        <button
+                            type="button"
+                            onClick={() => setShowKey((prev) => ({ ...prev, [p.id]: !prev[p.id] }))}
+                            className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] font-mono text-[#888888] hover:text-white cursor-pointer"
+                        >
+                            {isVisible ? 'Hide' : 'Show'}
+                        </button>
                     </div>
-                )}
+                </div>
 
                 <div className="space-y-2">
                     <div>

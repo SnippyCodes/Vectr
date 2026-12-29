@@ -16,25 +16,20 @@ def call_ai_engine(
     provider: Optional[str] = None,
     api_key: Optional[str] = None,
     model: Optional[str] = None,
-    aws_access_key: Optional[str] = None,
-    aws_secret_key: Optional[str] = None,
-    aws_region: Optional[str] = None,
 ) -> str:
     """Keep user-supplied credentials and requests with their chosen provider."""
-    if model and (re.match(r"^(gsk_|sk-|AIza|AKIA|ASIA|ghp_|github_pat_)", model, re.I)
+    if model and (re.match(r"^(gsk_|sk-|AIza|ghp_|github_pat_)", model, re.I)
                   or not re.fullmatch(r"[a-zA-Z0-9_.:/@+-]{1,180}", model)):
         raise AIError("invalid_model")
     failure = "missing_key"
     active_provider = (provider or os.getenv("AI_PROVIDER", "groq")).lower().strip()
 
-    if active_provider not in {"groq", "openrouter", "gemini", "openai", "ollama", "nova", "bedrock"}:
+    if active_provider not in {"groq", "openrouter", "gemini", "openai", "ollama"}:
         raise AIError("invalid_request")
     prefixes = {"groq": "gsk_", "openrouter": "sk-or-", "openai": "sk-", "gemini": "AIza"}
     if api_key and (active_provider not in prefixes or not api_key.startswith(prefixes[active_provider])
                     or (active_provider == "openai" and api_key.startswith("sk-or-"))
                     or not api_key.isascii() or any(c.isspace() for c in api_key)):
-        raise AIError("invalid_key")
-    if bool(aws_access_key) != bool(aws_secret_key) or (aws_access_key and active_provider not in {"nova", "bedrock"}):
         raise AIError("invalid_key")
 
     formatted_messages = []
@@ -135,35 +130,6 @@ def call_ai_engine(
                 None,
                 [explicit_model or os.getenv("OLLAMA_MODEL", "llama3.2").strip()],
             )
-        elif target in ("nova", "bedrock"):
-            access = aws_access_key or os.getenv("AWS_ACCESS_KEY_ID")
-            secret = aws_secret_key or os.getenv("AWS_SECRET_ACCESS_KEY")
-            region = aws_region or os.getenv("AWS_REGION", "us-east-1").strip()
-            if access and secret:
-                try:
-                    import boto3
-
-                    client = boto3.client(
-                        service_name="bedrock-runtime",
-                        region_name=region,
-                        aws_access_key_id=access,
-                        aws_secret_access_key=secret,
-                    )
-                    system_payload = [{"text": system_prompt}] if system_prompt else []
-                    bedrock_messages = [
-                        {"role": m["role"], "content": [{"text": m["content"]}]}
-                        for m in formatted_messages
-                        if m["role"] != "system"
-                    ]
-                    response = client.converse(
-                        modelId=explicit_model or os.getenv("NOVA_MODEL_ID", "amazon.nova-lite-v1:0"),
-                        messages=bedrock_messages,
-                        system=system_payload,
-                        inferenceConfig={"temperature": temperature},
-                    )
-                    return response["output"]["message"]["content"][0]["text"]
-                except Exception:
-                    failure = "provider_error"
         return None
 
     # 1. Try the explicitly active provider first with caller-provided credentials
@@ -171,11 +137,11 @@ def call_ai_engine(
     if out:
         return out
 
-    if provider or api_key or aws_access_key or aws_secret_key:
+    if provider or api_key:
         raise AIError(failure)
 
     # 2. Fall back through server-configured providers in order (using server env defaults, not mismatched key/model)
-    for fallback in ("groq", "openrouter", "gemini", "bedrock"):
+    for fallback in ("groq", "openrouter", "gemini"):
         if fallback == active_provider:
             continue
         out = _try_provider(fallback, None, None)

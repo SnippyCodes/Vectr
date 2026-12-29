@@ -85,7 +85,7 @@ app.include_router(billing.routes)
 # API ROUTES
 @app.get('/')
 def read_root():
-    return {'Hello': 'Amazon Nova'}
+    return {'status': 'ok', 'service': 'Vectr API'}
 
 @app.get('/health')
 def health_check():

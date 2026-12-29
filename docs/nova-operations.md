@@ -49,5 +49,5 @@ proxy IP forwarding and set the proxy response timeout above 48 seconds.
    stays out of the UI and logs, and a replacement key can answer it.
 5. Measure latency and rate limits under expected load. If compatibility or
    inference fails, pause rollout and restore the last working frontend and API
-   pair. The Lightsail workflow checks API health but does not roll back or
-   release the frontend automatically.
+   pair. The Azure deployment workflow updates the backend container image but
+   does not roll back or release the frontend automatically.

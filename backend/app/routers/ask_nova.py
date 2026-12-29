@@ -36,17 +36,11 @@ def get_ai_headers(
     x_ai_provider: Optional[str] = Header(default=None),
     x_ai_key: Optional[str] = Header(default=None),
     x_ai_model: Optional[str] = Header(default=None),
-    x_aws_access_key: Optional[str] = Header(default=None),
-    x_aws_secret_key: Optional[str] = Header(default=None),
-    x_aws_region: Optional[str] = Header(default=None),
 ) -> dict:
     return {
         "provider": x_ai_provider,
         "api_key": x_ai_key,
         "model": x_ai_model,
-        "aws_access_key": x_aws_access_key,
-        "aws_secret_key": x_aws_secret_key,
-        "aws_region": x_aws_region,
     }
 
 
@@ -90,7 +84,7 @@ async def ask_nova(
             models.ContributionProgress.repo_name == repo,
             models.ContributionProgress.issue_number == payload.active_issue_number,
         ).first()
-    has_byok = bool((ai_creds.get("api_key") or "").strip() or (ai_creds.get("aws_access_key") or "").strip())
+    has_byok = bool((ai_creds.get("api_key") or "").strip())
     consumed_managed_credit = False
     if billing_enabled() and not has_byok:
         allowed, err_code = consume_managed_quota(db, current_user.email)

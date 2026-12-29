@@ -44,9 +44,6 @@ async function request(method, path, { body, headers: extraHeaders = {}, timeout
         headers['X-AI-Provider'] = activeProvider.id;
         if (activeProvider.apiKey) headers['X-AI-Key'] = activeProvider.apiKey;
         if (activeProvider.currentModel) headers['X-AI-Model'] = activeProvider.currentModel;
-        if (activeProvider.awsAccessKey) headers['X-AWS-Access-Key'] = activeProvider.awsAccessKey;
-        if (activeProvider.awsSecretKey) headers['X-AWS-Secret-Key'] = activeProvider.awsSecretKey;
-        if (activeProvider.awsRegion) headers['X-AWS-Region'] = activeProvider.awsRegion;
     }
 
     const controller = new AbortController();
