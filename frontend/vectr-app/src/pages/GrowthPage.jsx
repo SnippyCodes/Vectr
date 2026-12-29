@@ -129,6 +129,25 @@ export default function GrowthPage() {
                         </div>
                     </div>
 
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                        <div className="bg-[#121215] border border-[#222226] rounded-xl p-4">
+                            <p className="text-xs text-[#a1a1aa]">Estimated MRR (USD)</p>
+                            <p className="text-2xl font-bold font-mono text-emerald-400 mt-1">${Number(metrics.estimated_mrr_usd || 0).toFixed(2)}</p>
+                        </div>
+                        <div className="bg-[#121215] border border-[#222226] rounded-xl p-4">
+                            <p className="text-xs text-[#a1a1aa]">Active Pro Users</p>
+                            <p className="text-2xl font-bold font-mono text-white mt-1">{metrics.active_pro_users || 0}</p>
+                        </div>
+                        <div className="bg-[#121215] border border-[#222226] rounded-xl p-4">
+                            <p className="text-xs text-[#a1a1aa]">Sponsored Repos</p>
+                            <p className="text-2xl font-bold font-mono text-[#8ab4f0] mt-1">{metrics.active_sponsored_slots || 0}</p>
+                        </div>
+                        <div className="bg-[#121215] border border-[#222226] rounded-xl p-4">
+                            <p className="text-xs text-[#a1a1aa]">Managed AI Runs (Month)</p>
+                            <p className="text-2xl font-bold font-mono text-white mt-1">{metrics.managed_runs_this_month || 0}</p>
+                        </div>
+                    </div>
+
                     <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                         <div className="bg-[#121215] border border-[#222226] rounded-xl p-5 space-y-3">
                             <h2 className="text-sm font-semibold text-white">Top Targeted Repositories ({metrics.unique_repos_targeted} total)</h2>

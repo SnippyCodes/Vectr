@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ROUTES } from '../constants';
 import { publicAPI } from '../services/api';
@@ -139,9 +139,21 @@ export default function LandingPage({ initialSection = null }) {
         };
     }, []);
 
-    useEffect(() => {
-        const nodes = rootRef.current?.querySelectorAll('[data-reveal]');
-        if (!nodes?.length) return;
+    useLayoutEffect(() => {
+        const root = rootRef.current;
+        const nodes = root?.querySelectorAll('[data-reveal]');
+        if (!root || !nodes?.length) return;
+
+        // Without IntersectionObserver, leave everything visible (no hidden start state).
+        if (!('IntersectionObserver' in window)) {
+            nodes.forEach((n) => n.classList.add('is-visible'));
+            return;
+        }
+
+        // Only hide reveal elements once JS is running and observing them, so
+        // content can never get stuck at opacity 0 if scripting/observer fails.
+        root.classList.add('js-reveal');
+
         const io = new IntersectionObserver(
             (entries) => entries.forEach((e) => {
                 if (e.isIntersecting) {
@@ -149,10 +161,14 @@ export default function LandingPage({ initialSection = null }) {
                     io.unobserve(e.target);
                 }
             }),
-            { threshold: 0.16, rootMargin: '0px 0px -40px 0px' }
+            { threshold: 0.12, rootMargin: '0px 0px -32px 0px' }
         );
         nodes.forEach((n) => io.observe(n));
-        return () => io.disconnect();
+
+        return () => {
+            io.disconnect();
+            root.classList.remove('js-reveal');
+        };
     }, []);
 
     useEffect(() => {
@@ -224,6 +240,7 @@ export default function LandingPage({ initialSection = null }) {
                     <nav className="hidden md:flex items-center gap-8 text-sm text-text-secondary" aria-label="Landing">
                         <a href="#workflow" className="hover:text-text-primary transition-colors">How it works</a>
                         <a href="#explorer" className="hover:text-text-primary transition-colors">Live explorer</a>
+                        <Link to={ROUTES.PRICING} className="hover:text-text-primary transition-colors">Pricing</Link>
                         <a href="#badge" className="hover:text-text-primary transition-colors">For maintainers</a>
                     </nav>
                     <div className="flex items-center gap-3 shrink-0">
@@ -432,13 +449,6 @@ export default function LandingPage({ initialSection = null }) {
                         <div className="relative w-full aspect-[2/1] v-card p-3 flex items-center justify-center overflow-hidden">
                             <img src="/world-map.svg" alt="" width="800" height="400" draggable={false} className="w-full h-full object-contain pointer-events-none select-none [mask-image:linear-gradient(to_bottom,transparent,white_12%,white_88%,transparent)]" />
                             <svg viewBox="0 0 800 400" className="absolute inset-3 w-[calc(100%-24px)] h-[calc(100%-24px)] pointer-events-none" aria-hidden="true">
-                                <defs>
-                                    <linearGradient id="landing-arc-grad" x1="0%" y1="0%" x2="100%" y2="0%">
-                                        <stop offset="0%" stopColor="#579dff" stopOpacity="0.25" />
-                                        <stop offset="50%" stopColor="#579dff" stopOpacity="1" />
-                                        <stop offset="100%" stopColor="#4bce97" stopOpacity="0.9" />
-                                    </linearGradient>
-                                </defs>
                                 {WORLD_ROUTES.map(({ start, end }, i) => {
                                     const p1 = projectPoint(start.lat, start.lng);
                                     const p2 = projectPoint(end.lat, end.lng);
@@ -446,9 +456,9 @@ export default function LandingPage({ initialSection = null }) {
                                     const midY = Math.min(p1.y, p2.y) - 50;
                                     return (
                                         <g key={i}>
-                                            <path d={`M ${p1.x} ${p1.y} Q ${midX} ${midY} ${p2.x} ${p2.y}`} pathLength="1" fill="none" stroke="url(#landing-arc-grad)" strokeWidth="1.8" className={`map-arc${i > 0 ? ` map-arc-delay-${i}` : ''}`} />
-                                            <circle cx={p1.x} cy={p1.y} r="3.2" fill="#579dff" />
-                                            <circle cx={p2.x} cy={p2.y} r="3.2" fill="#4bce97" />
+                                            <path d={`M ${p1.x} ${p1.y} Q ${midX} ${midY} ${p2.x} ${p2.y}`} pathLength="1" fill="none" stroke="#579dff" strokeWidth="1.8" className={`map-arc${i > 0 ? ` map-arc-delay-${i}` : ''}`} />
+                                            <circle cx={p1.x} cy={p1.y} r="3.2" fill="#8ab4f0" />
+                                            <circle cx={p2.x} cy={p2.y} r="3.2" fill="#579dff" />
                                         </g>
                                     );
                                 })}
@@ -495,7 +505,12 @@ export default function LandingPage({ initialSection = null }) {
                         <img src="/figma/vectr-mark.svg" alt="" width="22" height="22" />
                         <span className="vectr-wordmark-text !text-[14px]">VECTR</span>
                     </Link>
-                    <div className="flex items-center gap-6">
+                    <div className="flex flex-wrap items-center gap-5">
+                        <Link to={ROUTES.PRICING} className="hover:text-text-primary transition-colors">Pricing</Link>
+                        <Link to={ROUTES.TERMS} className="hover:text-text-primary transition-colors">Terms</Link>
+                        <Link to={ROUTES.PRIVACY} className="hover:text-text-primary transition-colors">Privacy</Link>
+                        <Link to={ROUTES.COOKIES} className="hover:text-text-primary transition-colors">Cookies</Link>
+                        <Link to={ROUTES.REFUNDS} className="hover:text-text-primary transition-colors">Refunds</Link>
                         <a href="https://github.com/SnippyCodes/Vectr" target="_blank" rel="noopener noreferrer" className="hover:text-text-primary transition-colors">GitHub ↗</a>
                         <Link to={ROUTES.LOGIN} className="hover:text-text-primary transition-colors">Sign in →</Link>
                     </div>

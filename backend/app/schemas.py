@@ -298,3 +298,85 @@ class FounderGrowthMetricsResponse(BaseModel):
     unique_repos_targeted: int
     top_repos: List[TopRepoStat] = []
     experience_breakdown: dict = {}
+    active_pro_users: int = 0
+    active_sponsored_slots: int = 0
+    estimated_mrr_usd: float = 0.0
+    managed_runs_this_month: int = 0
+
+
+# Tier 7 - Billing & Sponsored Repos (Razorpay)
+class BillingPlanItem(BaseModel):
+    plan_key: str
+    label: str
+    currency: str
+    amount_minor: int
+    display_price: str
+    interval: str
+    quota_runs: int = 0
+
+
+class BillingPlansResponse(BaseModel):
+    billing_enabled: bool
+    provider: str = "razorpay"
+    key_id: Optional[str] = None
+    pro_monthly_quota: int
+    detected_country: Optional[str] = None
+    default_currency: Optional[str] = None
+    plans: List[BillingPlanItem]
+
+
+class BillingOrderRequest(BaseModel):
+    plan_key: str = Field(min_length=1, max_length=64)
+
+
+class SponsoredOrderRequest(BaseModel):
+    repo_name: str = Field(min_length=3, max_length=150)
+    tagline: str = Field(default="", max_length=160)
+
+
+class RazorpayOrderResponse(BaseModel):
+    key_id: str
+    order_id: str
+    amount: int
+    currency: str
+    plan_key: str
+    label: str
+    prefill_email: str
+
+
+class RazorpayVerifyRequest(BaseModel):
+    razorpay_order_id: str = Field(min_length=5, max_length=128)
+    razorpay_payment_id: str = Field(min_length=5, max_length=128)
+    razorpay_signature: str = Field(min_length=16, max_length=256)
+
+
+class RazorpayVerifyResponse(BaseModel):
+    verified: bool
+    tier: str
+    plan_key: str
+    current_period_end: Optional[str] = None
+
+
+class SponsoredRepoItem(BaseModel):
+    id: int
+    repo_name: str
+    tagline: str
+    expires_at: str
+    is_hidden: bool = False
+
+
+class BillingMeResponse(BaseModel):
+    billing_enabled: bool
+    provider: str = "razorpay"
+    tier: str
+    plan_key: str
+    status: str
+    cancel_at_period_end: bool = False
+    current_period_end: Optional[str] = None
+    quota_used: int = 0
+    quota_limit: int = 0
+    sponsored_slots: List[SponsoredRepoItem] = []
+
+
+class SponsoredVisibilityRequest(BaseModel):
+    is_hidden: bool

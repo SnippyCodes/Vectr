@@ -20,6 +20,8 @@ const AI_MESSAGES = {
     no_credit: 'Your provider account has insufficient credits.',
     too_large: 'This request is too large. Clear the conversation and try a shorter question.',
     rate_limited: 'Provider rate limit reached. Wait a minute and retry.',
+    plan_required: 'Add a free API key in Settings or upgrade to Vectr Pro for managed AI.',
+    quota_exhausted: 'Monthly Pro credits used (250/250). Add a BYOK key or wait for reset.',
     provider_error: 'Could not get a response from the AI provider. Retry shortly.',
 };
 
@@ -127,6 +129,7 @@ export const contributionAPI = {
 };
 
 export const repoAPI = {
+    getSponsored: () => request('GET', '/repos/sponsored'),
     getOrgRepos: (orgName, language = null) => {
         const qs = language ? `?${new URLSearchParams({ language })}` : '';
         return request('GET', `/repos/${encodeURIComponent(orgName)}${qs}`);
@@ -192,4 +195,13 @@ export const publicAPI = {
 
 export const growthAPI = {
     metrics: () => request('GET', '/admin/growth-metrics'),
+};
+
+export const billingAPI = {
+    plans: () => request('GET', '/billing/plans'),
+    me: () => request('GET', '/billing/me'),
+    createOrder: (planKey) => request('POST', '/billing/order', { body: { plan_key: planKey } }),
+    createSponsoredOrder: (repoName, tagline = '') =>
+        request('POST', '/billing/sponsored-order', { body: { repo_name: repoName, tagline } }),
+    verify: (payload) => request('POST', '/billing/verify', { body: payload }),
 };

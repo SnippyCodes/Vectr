@@ -2,9 +2,35 @@ import posthog from 'posthog-js';
 
 const UTM_STORAGE_KEY = 'vectr_utm';
 const PENDING_REPO_KEY = 'vectr_pending_repo';
+export const COOKIE_CONSENT_KEY = 'vectr_cookie_consent';
 const REPO_SLUG_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 
 let analyticsInitialized = false;
+
+export function getCookieConsent() {
+    try {
+        return localStorage.getItem(COOKIE_CONSENT_KEY);
+    } catch {
+        return null;
+    }
+}
+
+export function setCookieConsent(value) {
+    try {
+        localStorage.setItem(COOKIE_CONSENT_KEY, value);
+    } catch {
+        // Ignore storage errors.
+    }
+    if (value === 'accepted') {
+        initAnalytics();
+    } else if (analyticsInitialized) {
+        try {
+            posthog.opt_out_capturing();
+        } catch {
+            // Ignore blocked SDK errors.
+        }
+    }
+}
 
 export function isValidRepoSlug(value) {
     return typeof value === 'string' && REPO_SLUG_RE.test(value.trim());
@@ -12,6 +38,7 @@ export function isValidRepoSlug(value) {
 
 export function initAnalytics() {
     if (analyticsInitialized) return;
+    if (getCookieConsent() === 'essential') return;
     const key = import.meta.env.VITE_POSTHOG_KEY;
     if (!key) return;
     try {

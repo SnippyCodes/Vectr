@@ -18,6 +18,9 @@ import IssueDashboardPage from './pages/IssueDashboardPage';
 import DraftPRPage from './pages/DraftPRPage';
 import SettingsPage from './pages/SettingsPage';
 import GrowthPage from './pages/GrowthPage';
+import PricingPage from './pages/PricingPage';
+import LegalPage from './pages/LegalPage';
+import CookieBanner from './components/CookieBanner';
 
 function RouteTracker() {
   const location = useLocation();
@@ -63,6 +66,11 @@ function AppRoutes() {
       <Route path={ROUTES.HOME} element={<HomeGate />} />
       <Route path={ROUTES.EXPLORE} element={<LandingPage initialSection="explorer" />} />
       <Route path={ROUTES.LOGIN} element={<LoginGate />} />
+      <Route path={ROUTES.PRICING} element={<PricingPage />} />
+      <Route path={ROUTES.TERMS} element={<LegalPage />} />
+      <Route path={ROUTES.PRIVACY} element={<LegalPage />} />
+      <Route path={ROUTES.COOKIES} element={<LegalPage />} />
+      <Route path={ROUTES.REFUNDS} element={<LegalPage />} />
 
       {/* Auth required — standalone layout */}
       <Route path={ROUTES.PAT} element={<ProtectedRoute><PATPage /></ProtectedRoute>} />
@@ -96,6 +104,7 @@ export default function App() {
           <ToastProvider>
             <LLMProvider>
               <AppRoutes />
+              <CookieBanner />
             </LLMProvider>
           </ToastProvider>
         </AuthProvider>
