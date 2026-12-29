@@ -3,6 +3,7 @@ import base64
 import json
 import os
 import re
+import stat
 import subprocess
 from typing import Dict, List, Optional, Tuple
 
@@ -48,8 +49,8 @@ def validate_branch_name(branch_name: str) -> str:
 
 def safe_workspace_path(folder_name: str) -> str:
     safe_name = validate_slug(folder_name, "workspace directory")
-    target = os.path.realpath(os.path.join(WORKSPACES_DIR, safe_name))
-    if not target.startswith(WORKSPACES_DIR + os.sep):
+    target = os.path.join(WORKSPACES_DIR, safe_name)
+    if os.path.realpath(target) != target:
         raise ValueError("Invalid workspace path")
     return target
 
@@ -109,15 +110,29 @@ def generate_tree(dir_path: str, max_depth: int = 3) -> str:
     return "\n".join(lines[:100]) + "\n"
 
 
+def _read_checkout_file(repo_dir: str, filename: str, limit: int) -> Optional[str]:
+    """Read a bounded excerpt from an ordinary top-level checkout file."""
+    path = os.path.abspath(os.path.join(repo_dir, filename))
+    if os.path.realpath(path) != path:
+        return None
+    try:
+        entry = os.lstat(path)
+        if not stat.S_ISREG(entry.st_mode):
+            return None
+        flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+        with os.fdopen(os.open(path, flags), "r", encoding="utf-8") as stream:
+            if not os.path.samestat(entry, os.fstat(stream.fileno())):
+                return None
+            return stream.read(limit)
+    except (OSError, UnicodeError):
+        return None
+
+
 def get_readme_content(repo_dir: str) -> str:
     for filename in ["README.md", "readme.md", "README.txt", "README"]:
-        path = os.path.join(repo_dir, filename)
-        if os.path.exists(path):
-            try:
-                with open(path, "r", encoding="utf-8") as f:
-                    return f.read()[:2000]
-            except Exception:
-                pass
+        excerpt = _read_checkout_file(repo_dir, filename, 2000)
+        if excerpt is not None:
+            return excerpt
     return "No README content found."
 
 
@@ -173,7 +188,7 @@ async def _invoke_nova_for_diff_summary(diff_str: str) -> str:
         return "Could not summarize the recent commit diff."
 
 
-async def analyze_and_cache_repo(repo_name: str, db: Session, bedrock_client=None) -> str:
+async def analyze_and_cache_repo(repo_name: str, db: Session) -> str:
     """Returns the cached analysis, or generates and stores one."""
     validated_repo = validate_repo_name(repo_name)
     cached = db.query(models.RepoAnalysis).filter(models.RepoAnalysis.repo_name == validated_repo).first()
@@ -231,11 +246,10 @@ async def _resolve_user_github_credentials(user_email: str, db: Session) -> Tupl
 def _static_test_inventory(repo_dir: str) -> str:
     """Safely inventory test configuration/files without executing untrusted repository code."""
     test_signals: List[str] = []
-    pkg_json = os.path.join(repo_dir, "package.json")
-    if os.path.exists(pkg_json):
+    manifest = _read_checkout_file(repo_dir, "package.json", 256 * 1024 + 1)
+    if manifest and len(manifest) <= 256 * 1024:
         try:
-            with open(pkg_json, "r", encoding="utf-8") as f:
-                pkg = json.load(f)
+            pkg = json.loads(manifest)
             if "test" in pkg.get("scripts", {}):
                 test_signals.append(f"package.json test script defined (`{pkg['scripts']['test']}`)")
         except Exception:
@@ -251,70 +265,6 @@ def _static_test_inventory(repo_dir: str) -> str:
         "Automated execution of untrusted fork code is disabled on the API host for security.\n"
         + "Detected test artifacts: " + "; ".join(test_signals) + ".\n"
         + "Please run tests locally and paste or summarize the results if needed."
-    )
-
-
-async def evaluate_local_commits(repo_name: str, issue_number: int, user_email: str, db: Session) -> str:
-    """Checks the issue branch for commits on the user's fork and summarizes the diff safely."""
-    validated_repo = validate_repo_name(repo_name)
-    if not isinstance(issue_number, int) or issue_number <= 0:
-        return ""
-    repo_short_name = validated_repo.split("/", 1)[1]
-
-    github_username, decrypted_pat = await _resolve_user_github_credentials(user_email, db)
-    if not github_username or not decrypted_pat:
-        return ""
-
-    os.makedirs(WORKSPACES_DIR, exist_ok=True)
-    repo_dir = safe_workspace_path(f"{github_username}_{repo_short_name}")
-    env = git_auth_env(decrypted_pat)
-
-    if not os.path.exists(repo_dir):
-        clone_url = f"https://github.com/{github_username}/{repo_short_name}.git"
-        code, _, _ = await run_cmd_async(
-            ["git", "clone", clone_url, os.path.basename(repo_dir)],
-            cwd=WORKSPACES_DIR,
-            env=env,
-        )
-        if code != 0:
-            return ""
-
-    branch_name = validate_branch_name(f"fix/issue-{issue_number}")
-
-    await run_cmd_async(["git", "fetch", "origin"], cwd=repo_dir, env=env)
-
-    code, out, _ = await run_cmd_async(["git", "branch", "--list", branch_name], cwd=repo_dir)
-    if not out.strip():
-        chk_code, _, _ = await run_cmd_async(
-            ["git", "checkout", "-b", branch_name, f"origin/{branch_name}"],
-            cwd=repo_dir,
-        )
-        if chk_code != 0:
-            return ""
-    else:
-        await run_cmd_async(["git", "checkout", branch_name], cwd=repo_dir)
-        await run_cmd_async(["git", "pull", "origin", branch_name], cwd=repo_dir, env=env)
-
-    code, def_branch_out, _ = await run_cmd_async(["git", "symbolic-ref", "refs/remotes/origin/HEAD"], cwd=repo_dir)
-    default_branch = "main" if code != 0 else validate_branch_name(def_branch_out.strip().split("/")[-1])
-
-    code, diff_out, _ = await run_cmd_async(["git", "diff", f"{default_branch}...{branch_name}"], cwd=repo_dir)
-    if not diff_out.strip() or code != 0:
-        return ""
-
-    diff_str = diff_out[:3000] + ("\n...diff truncated..." if len(diff_out) > 3000 else "")
-    test_results = _static_test_inventory(repo_dir)
-
-    try:
-        diff_summary = await _invoke_nova_for_diff_summary(diff_str)
-    except Exception as e:
-        diff_summary = f"Summary failed: {e}. Raw diff truncated length: {len(diff_str)}"
-
-    return (
-        f"\n\n--- LOCAL COMMIT ANALYSIS ---\n"
-        f"The user has created local commits on branch '{branch_name}'.\n"
-        f"AI Summary of Code Changes:\n{diff_summary}\n\n"
-        f"Test Environment Check:\n{test_results}\n"
     )
 
 

@@ -1,90 +1,109 @@
-import { useState, useEffect, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
-import VectrBrand from '../components/VectrBrand';
+import { useState, useEffect, useCallback, useRef } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { ROUTES } from '../constants';
 import { publicAPI } from '../services/api';
 import { useToast } from '../components/Toast';
 import { isValidRepoSlug, setPendingRepoRedirect, trackEvent } from '../lib/analytics';
+import './landing.css';
 
 const CURATED_SAMPLES = {
     'tiangolo/fastapi': {
         full_name: 'tiangolo/fastapi',
         description: 'FastAPI framework, high performance, easy to learn, fast to code, ready for production',
         language: 'Python',
-        stars: 82000,
-        open_issues_count: 145,
         opportunity_score: 78,
         congestion: 'Moderate',
         review_time: '< 3 days',
         issues: [
-            {
-                number: 11204,
-                title: 'Docs: Clarify background tasks dependency cleanup behavior',
-                labels: ['docs', 'good first issue'],
-                difficulty: 'Beginner',
-                acceptance_chance: 'High (96%)',
-                comments: 2,
-                html_url: 'https://github.com/tiangolo/fastapi/issues/11204',
-            },
-            {
-                number: 11188,
-                title: 'Add explicit type hints example for custom APIRoute subclasses',
-                labels: ['enhancement', 'typing'],
-                difficulty: 'Intermediate',
-                acceptance_chance: 'Moderate (72%)',
-                comments: 4,
-                html_url: 'https://github.com/tiangolo/fastapi/issues/11188',
-            },
+            { number: 11204, title: 'Docs: Clarify background tasks dependency cleanup behavior', labels: ['docs', 'good first issue'], difficulty: 'Beginner', acceptance_chance: 'High (96%)' },
+            { number: 11188, title: 'Add explicit type hints example for custom APIRoute subclasses', labels: ['enhancement', 'typing'], difficulty: 'Intermediate', acceptance_chance: 'Moderate (72%)' },
         ],
     },
     'pallets/flask': {
         full_name: 'pallets/flask',
         description: 'The Python micro framework for building web applications.',
         language: 'Python',
-        stars: 69000,
-        open_issues_count: 28,
         opportunity_score: 83,
         congestion: 'Low',
         review_time: '< 48 hours',
         issues: [
-            {
-                number: 5492,
-                title: 'Improve error message when CLI app factory returns None',
-                labels: ['bug', 'good first issue'],
-                difficulty: 'Beginner',
-                acceptance_chance: 'High (96%)',
-                comments: 1,
-                html_url: 'https://github.com/pallets/flask/issues/5492',
-            },
+            { number: 5492, title: 'Improve error message when CLI app factory returns None', labels: ['bug', 'good first issue'], difficulty: 'Beginner', acceptance_chance: 'High (96%)' },
         ],
     },
     'vitejs/vite': {
         full_name: 'vitejs/vite',
         description: 'Next generation frontend tooling. It is fast.',
         language: 'TypeScript',
-        stars: 72000,
-        open_issues_count: 340,
         opportunity_score: 74,
         congestion: 'Moderate',
         review_time: '< 3 days',
         issues: [
-            {
-                number: 19201,
-                title: 'docs: document SSR CSS preload behavior in multi-page builds',
-                labels: ['documentation'],
-                difficulty: 'Beginner',
-                acceptance_chance: 'High (92%)',
-                comments: 3,
-                html_url: 'https://github.com/vitejs/vite/issues/19201',
-            },
+            { number: 19201, title: 'docs: document SSR CSS preload behavior in multi-page builds', labels: ['documentation'], difficulty: 'Beginner', acceptance_chance: 'High (92%)' },
         ],
     },
 };
 
+const STORY_STEPS = [
+    {
+        num: '01',
+        tag: 'DISCOVER',
+        title: 'Skip the 50-PR dogpile.',
+        body: 'Vectr ranks live GitHub repositories by maintainer review speed and issue congestion, so your first pull request actually gets seen.',
+        illus: '/figma/illus-discover.svg',
+        previewTitle: 'Matched issues',
+        previewMeta: 'Python · Intermediate',
+        lines: [
+            { prefix: 'pallets/flask #5492', text: 'CLI error message when app factory returns None', tone: 'blue' },
+            { prefix: 'tiangolo/fastapi #11204', text: 'Clarify background task dependency cleanup', tone: 'emerald' },
+        ],
+    },
+    {
+        num: '02',
+        tag: 'UNDERSTAND',
+        title: 'See the exact files that matter.',
+        body: 'Instead of parsing 60-comment threads, Nova summarizes the issue context, surfaces the files involved, and builds a concrete test checklist.',
+        illus: '/figma/illus-studio.svg',
+        previewTitle: 'Nova · Studio roadmap',
+        previewMeta: 'Read-only context',
+        lines: [
+            { prefix: 'SUMMARY', text: 'Update tutorial link and add a curl example for root endpoint', tone: 'blue' },
+            { prefix: 'VERIFY', text: 'python ./scripts/docs.py live', tone: 'emerald' },
+        ],
+    },
+    {
+        num: '03',
+        tag: 'DRAFT PR',
+        title: 'Ship pull requests maintainers approve.',
+        body: 'Turn your fork diff and commit history into a clean Conventional Commit title, structured markdown body, and readiness check before opening on GitHub.',
+        illus: '/figma/illus-pr.svg',
+        previewTitle: 'Draft pull request',
+        previewMeta: 'Closes #4920',
+        lines: [
+            { prefix: 'TITLE', text: 'docs: fix broken tutorial link and add curl note', tone: 'blue' },
+            { prefix: 'STATUS', text: 'Tests complete · Ready for GitHub review', tone: 'emerald' },
+        ],
+    },
+];
+
+const WORLD_ROUTES = [
+    { start: { lat: 37.7749, lng: -122.4194 }, end: { lat: 51.5074, lng: -0.1278 } },
+    { start: { lat: 51.5074, lng: -0.1278 }, end: { lat: 28.6139, lng: 77.209 } },
+    { start: { lat: 28.6139, lng: 77.209 }, end: { lat: 35.6762, lng: 139.6503 } },
+    { start: { lat: -33.8688, lng: 151.2093 }, end: { lat: 37.7749, lng: -122.4194 } },
+];
+
+const projectPoint = (lat, lng) => ({
+    x: (lng + 180) * (800 / 360),
+    y: (90 - lat) * (400 / 180),
+});
+
 export default function LandingPage({ initialSection = null }) {
     const navigate = useNavigate();
     const { showToast } = useToast();
+    const rootRef = useRef(null);
+    const stepRefs = useRef([]);
 
+    const [activeStep, setActiveStep] = useState(0);
     const [repoInput, setRepoInput] = useState('tiangolo/fastapi');
     const [preview, setPreview] = useState(CURATED_SAMPLES['tiangolo/fastapi']);
     const [loadingPreview, setLoadingPreview] = useState(false);
@@ -99,6 +118,59 @@ export default function LandingPage({ initialSection = null }) {
         }
     }, [initialSection]);
 
+    useEffect(() => {
+        let rafId = null;
+        const update = () => {
+            rafId = null;
+            const el = rootRef.current;
+            if (!el) return;
+            const max = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+            el.style.setProperty('--scroll-progress', Math.min(1, Math.max(0, window.scrollY / max)).toFixed(4));
+            el.style.setProperty('--hero-scroll', Math.min(1, Math.max(0, window.scrollY / Math.max(1, window.innerHeight * 0.85))).toFixed(4));
+        };
+        const onScroll = () => { if (rafId === null) rafId = window.requestAnimationFrame(update); };
+        update();
+        window.addEventListener('scroll', onScroll, { passive: true });
+        window.addEventListener('resize', onScroll, { passive: true });
+        return () => {
+            window.removeEventListener('scroll', onScroll);
+            window.removeEventListener('resize', onScroll);
+            if (rafId !== null) window.cancelAnimationFrame(rafId);
+        };
+    }, []);
+
+    useEffect(() => {
+        const nodes = rootRef.current?.querySelectorAll('[data-reveal]');
+        if (!nodes?.length) return;
+        const io = new IntersectionObserver(
+            (entries) => entries.forEach((e) => {
+                if (e.isIntersecting) {
+                    e.target.classList.add('is-visible');
+                    io.unobserve(e.target);
+                }
+            }),
+            { threshold: 0.16, rootMargin: '0px 0px -40px 0px' }
+        );
+        nodes.forEach((n) => io.observe(n));
+        return () => io.disconnect();
+    }, []);
+
+    useEffect(() => {
+        const targets = stepRefs.current.filter(Boolean);
+        if (!targets.length) return;
+        const io = new IntersectionObserver(
+            (entries) => entries.forEach((e) => {
+                if (e.isIntersecting) {
+                    const idx = Number(e.target.dataset.stepIndex);
+                    if (!Number.isNaN(idx)) setActiveStep(idx);
+                }
+            }),
+            { rootMargin: '-38% 0px -38% 0px', threshold: 0.05 }
+        );
+        targets.forEach((t) => io.observe(t));
+        return () => io.disconnect();
+    }, []);
+
     const handleInspectRepo = useCallback(async (slug) => {
         const cleaned = (slug || '').trim();
         if (!isValidRepoSlug(cleaned)) {
@@ -109,32 +181,25 @@ export default function LandingPage({ initialSection = null }) {
         setPreviewError('');
         setLoadingPreview(true);
         trackEvent('demo_repo_previewed', { repo: cleaned });
-
         const [org, repo] = cleaned.split('/');
         try {
-            const data = await publicAPI.preview(org, repo);
-            setPreview(data);
+            setPreview(await publicAPI.preview(org, repo));
         } catch (err) {
-            if (CURATED_SAMPLES[cleaned]) {
-                setPreview(CURATED_SAMPLES[cleaned]);
-            } else {
-                setPreviewError(err.message || 'Unable to load public repository preview right now.');
-            }
+            if (CURATED_SAMPLES[cleaned]) setPreview(CURATED_SAMPLES[cleaned]);
+            else setPreviewError(err.message || 'Unable to load public repository preview right now.');
         } finally {
             setLoadingPreview(false);
         }
     }, []);
 
     const handleStartWithRepo = (repoName, issueNumber = null) => {
-        if (isValidRepoSlug(repoName)) {
-            setPendingRepoRedirect(repoName);
-        }
+        if (isValidRepoSlug(repoName)) setPendingRepoRedirect(repoName);
         trackEvent('cta_clicked', { location: 'explorer', repo: repoName, issue_number: issueNumber });
         navigate(`${ROUTES.LOGIN}?mode=signup${isValidRepoSlug(repoName) ? `&repo=${encodeURIComponent(repoName)}` : ''}`);
     };
 
     const safeBadgeSlug = isValidRepoSlug(badgeRepo) ? badgeRepo.trim() : 'owner/repo';
-    const badgeMarkdown = `[![Open in Vectr](https://img.shields.io/badge/Open_in-Vectr-f59e0b?style=for-the-badge)](https://vectropensource.me/?repo=${encodeURIComponent(safeBadgeSlug)}&utm_source=github_badge)`;
+    const badgeMarkdown = `[![Open in Vectr](https://img.shields.io/badge/Open_in-Vectr-579dff?style=for-the-badge)](https://vectropensource.me/?repo=${encodeURIComponent(safeBadgeSlug)}&utm_source=github_badge)`;
 
     const handleCopyBadge = async () => {
         try {
@@ -149,261 +214,293 @@ export default function LandingPage({ initialSection = null }) {
     };
 
     return (
-        <div className="min-h-screen bg-[#0c0c0c] text-[#fafafa]">
-            {/* Header */}
-            <header className="sticky top-0 z-40 border-b border-[#1e1e1e] bg-[#0c0c0c]/95 backdrop-blur-sm">
-                <div className="max-w-6xl mx-auto px-6 py-3.5 flex items-center justify-between gap-4">
-                    <VectrBrand logoSize={40} showTag={true} showSubtitle={false} />
-                    <nav className="hidden md:flex items-center gap-6 text-xs text-[#a1a1aa]">
-                        <a href="#workflow" className="hover:text-white transition-colors">Workflow</a>
-                        <a href="#explorer" className="hover:text-white transition-colors">Live Explorer</a>
-                        <a href="#badge" className="hover:text-white transition-colors">Maintainer Badge</a>
+        <div ref={rootRef} className="landing-root" style={{ '--story-progress': ((activeStep + 1) / STORY_STEPS.length).toFixed(3) }}>
+            <header className="landing-header">
+                <div className="landing-header-inner">
+                    <Link to={ROUTES.HOME} className="vectr-wordmark" aria-label="Vectr home">
+                        <img src="/figma/vectr-mark.svg" alt="" width="28" height="28" />
+                        <span className="vectr-wordmark-text !text-[19px]">VECTR</span>
+                    </Link>
+                    <nav className="hidden md:flex items-center gap-8 text-sm text-text-secondary" aria-label="Landing">
+                        <a href="#workflow" className="hover:text-text-primary transition-colors">How it works</a>
+                        <a href="#explorer" className="hover:text-text-primary transition-colors">Live explorer</a>
+                        <a href="#badge" className="hover:text-text-primary transition-colors">For maintainers</a>
                     </nav>
                     <div className="flex items-center gap-3 shrink-0">
-                        <button
-                            type="button"
-                            onClick={() => {
-                                trackEvent('cta_clicked', { location: 'header_signin' });
-                                navigate(ROUTES.LOGIN);
-                            }}
-                            className="btn-secondary text-xs px-3.5 py-2 whitespace-nowrap"
-                        >
-                            Sign In
+                        <button type="button" onClick={() => { trackEvent('cta_clicked', { location: 'header_signin' }); navigate(ROUTES.LOGIN); }} className="v-btn-secondary v-btn-sm">
+                            Sign in
                         </button>
-                        <button
-                            type="button"
-                            onClick={() => {
-                                trackEvent('cta_clicked', { location: 'header_signup' });
-                                navigate(`${ROUTES.LOGIN}?mode=signup`);
-                            }}
-                            className="btn-primary text-xs px-4 py-2 whitespace-nowrap"
-                        >
-                            Start Contributing
+                        <button type="button" onClick={() => { trackEvent('cta_clicked', { location: 'header_signup' }); navigate(`${ROUTES.LOGIN}?mode=signup`); }} className="v-btn-primary v-btn-sm">
+                            Get started
                         </button>
                     </div>
                 </div>
+                <div className="landing-progress-track" aria-hidden="true"><div className="landing-progress-bar" /></div>
             </header>
 
-            {/* Hero */}
-            <section className="max-w-6xl mx-auto px-6 pt-14 pb-12">
-                <div className="max-w-3xl space-y-5">
-                    <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#141416] border border-[#26262a] text-xs font-mono text-amber-400">
-                        <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
-                        Open Source Issue Discovery & PR Copilot
-                    </span>
-                    <h1 className="text-3xl sm:text-5xl font-bold tracking-tight text-white leading-[1.15]">
-                        Stop guessing which open-source issue to fix. Ship cleaner PRs faster.
-                    </h1>
-                    <p className="text-sm sm:text-base text-[#a1a1aa] leading-relaxed max-w-2xl">
-                        Vectr scores GitHub repositories by maintainer responsiveness and issue congestion, generates concrete implementation roadmaps for unfamiliar codebases, and helps you draft review-ready pull requests.
-                    </p>
-                    <div className="flex flex-wrap items-center gap-3 pt-2">
-                        <button
-                            type="button"
-                            onClick={() => {
-                                trackEvent('cta_clicked', { location: 'hero_primary' });
-                                navigate(`${ROUTES.LOGIN}?mode=signup`);
-                            }}
-                            className="btn-primary text-sm px-5 py-2.5 whitespace-nowrap"
-                        >
-                            Get Started Free
-                        </button>
-                        <a
-                            href="#explorer"
-                            className="btn-secondary text-sm px-5 py-2.5 whitespace-nowrap inline-flex items-center"
-                        >
-                            Inspect Live Issues
-                        </a>
+            <section className="landing-wrap landing-hero">
+                <div className="landing-hero-grid">
+                    <div>
+                        <p className="v-eyebrow landing-hero-enter">
+                            ~/ VECTR <span className="mx-2 text-[#4c586b]">/</span> OPEN SOURCE MENTOR
+                        </p>
+                        <h1 className="landing-hero-title landing-hero-enter landing-hero-enter-2">
+                            Your first open source
+                            <span>pull request.</span>
+                        </h1>
+                        <p className="landing-hero-sub landing-hero-enter landing-hero-enter-3">
+                            Find GitHub issues that match your skills, follow a codebase roadmap with Nova, and turn your diff into a pull request maintainers want to merge.
+                        </p>
+                        <div className="mt-8 flex flex-wrap items-center gap-3 landing-hero-enter landing-hero-enter-4">
+                            <button type="button" onClick={() => { trackEvent('cta_clicked', { location: 'hero_primary' }); navigate(`${ROUTES.LOGIN}?mode=signup`); }} className="v-btn-primary">
+                                <span>Get started</span>
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                    <line x1="5" y1="12" x2="19" y2="12" /><polyline points="12 5 19 12 12 19" />
+                                </svg>
+                            </button>
+                            <a href="#explorer" className="v-btn-secondary">Inspect live issues</a>
+                        </div>
+                    </div>
+                    <div className="landing-hero-art" aria-hidden="true">
+                        <img src="/figma/illus-dashboard.svg" alt="" width="520" height="380" />
                     </div>
                 </div>
+                <a href="#workflow" className="landing-scroll-cue">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <line x1="12" y1="5" x2="12" y2="19" /><polyline points="19 12 12 19 5 12" />
+                    </svg>
+                    <span>Scroll the contributor workflow</span>
+                </a>
             </section>
 
-            {/* 3-Step Workflow */}
-            <section id="workflow" className="max-w-6xl mx-auto px-6 pb-12">
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                    {[
-                        {
-                            step: '01',
-                            title: 'Pick High-Opportunity Repos',
-                            desc: 'Filter issues by Opportunity Score, congestion level, and maintainer review speed instead of fighting 50-PR threads.',
-                        },
-                        {
-                            step: '02',
-                            title: 'Understand the Codebase Fast',
-                            desc: 'Get structured issue summaries, exact files to check, testing steps, and Ask Nova AI context inside one workspace.',
-                        },
-                        {
-                            step: '03',
-                            title: 'Draft & Ship Your Pull Request',
-                            desc: 'Turn local fork diffs and commit history into clean, maintainer-ready PR titles, bodies, and readiness checks.',
-                        },
-                    ].map((card) => (
-                        <div key={card.step} className="bg-[#121215] border border-[#222226] rounded-xl p-5 space-y-2">
-                            <span className="text-xs font-mono font-bold text-amber-400">{card.step}</span>
-                            <h2 className="text-sm font-semibold text-white">{card.title}</h2>
-                            <p className="text-xs text-[#a1a1aa] leading-relaxed">{card.desc}</p>
-                        </div>
-                    ))}
-                </div>
-            </section>
-
-            {/* Live Zero-Login Explorer */}
-            <section id="explorer" className="max-w-6xl mx-auto px-6 pb-14">
-                <div className="bg-[#121215] border border-[#222226] rounded-2xl p-6 space-y-5">
-                    <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                        <div>
-                            <h2 className="text-base font-semibold text-white">Live Public Issue Explorer (No Login Required)</h2>
-                            <p className="text-xs text-[#a1a1aa] mt-1">
-                                Try any public GitHub repository to preview its opportunity score and open issues right now.
-                            </p>
-                        </div>
-                        <form
-                            onSubmit={(e) => {
-                                e.preventDefault();
-                                handleInspectRepo(repoInput);
-                            }}
-                            className="flex items-center gap-2 w-full md:w-auto"
-                        >
-                            <input
-                                type="text"
-                                value={repoInput}
-                                onChange={(e) => setRepoInput(e.target.value)}
-                                placeholder="owner/repo (e.g. tiangolo/fastapi)"
-                                aria-label="GitHub repository slug"
-                                className="bg-[#0c0c0c] border border-[#2a2a2f] focus:border-amber-500/60 rounded-lg px-3 py-2 text-xs font-mono text-white w-full md:w-64 focus:outline-none"
-                            />
-                            <button
-                                type="submit"
-                                disabled={loadingPreview}
-                                className="btn-primary text-xs px-4 py-2 whitespace-nowrap disabled:opacity-50"
-                            >
-                                {loadingPreview ? 'Loading...' : 'Inspect'}
-                            </button>
-                        </form>
+            <section id="workflow" className="story-section">
+                <div className="landing-wrap">
+                    <div className="mb-12 max-w-2xl reveal" data-reveal>
+                        <p className="v-eyebrow">~/ WORKFLOW</p>
+                        <h2 className="mt-3 text-[clamp(30px,3.6vw,46px)] font-bold tracking-[-0.03em] leading-[1.08] text-text-primary">
+                            From cold start to merged PR in three steps.
+                        </h2>
                     </div>
-
-                    <div className="flex flex-wrap items-center gap-2">
-                        {['tiangolo/fastapi', 'pallets/flask', 'vitejs/vite', 'vercel/next.js'].map((slug) => (
-                            <button
-                                key={slug}
-                                type="button"
-                                onClick={() => handleInspectRepo(slug)}
-                                className={`text-xs font-mono px-3 py-1.5 rounded-lg border transition-colors cursor-pointer whitespace-nowrap ${
-                                    preview?.full_name?.toLowerCase() === slug.toLowerCase()
-                                        ? 'bg-amber-500/10 border-amber-500/40 text-amber-300'
-                                        : 'bg-[#0c0c0c] border-[#26262a] text-[#a1a1aa] hover:text-white'
-                                }`}
-                            >
-                                {slug}
-                            </button>
-                        ))}
-                    </div>
-
-                    {previewError && (
-                        <div className="p-3 rounded-lg bg-red-500/10 border border-red-500/30 text-xs text-red-300">
-                            {previewError}
+                    <div className="story-grid">
+                        <div className="story-steps">
+                            <div className="story-rail" aria-hidden="true"><div className="story-rail-fill" /></div>
+                            {STORY_STEPS.map((step, idx) => (
+                                <article
+                                    key={step.num}
+                                    data-step-index={idx}
+                                    ref={(el) => { stepRefs.current[idx] = el; }}
+                                    onClick={() => {
+                                        setActiveStep(idx);
+                                        stepRefs.current[idx]?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                                    }}
+                                    className={`story-step relative${activeStep === idx ? ' is-active' : ''}`}
+                                >
+                                    <span className="story-step-dot" aria-hidden="true" />
+                                    <span className="story-step-kicker">{step.num} / {step.tag}</span>
+                                    <h2>{step.title}</h2>
+                                    <p>{step.body}</p>
+                                </article>
+                            ))}
                         </div>
-                    )}
-
-                    {preview && (
-                        <div className="space-y-4">
-                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-xl bg-[#0c0c0c] border border-[#222226]">
-                                <div className="space-y-1 min-w-0">
-                                    <div className="flex items-center gap-2 flex-wrap">
-                                        <span className="text-sm font-mono font-bold text-white">{preview.full_name}</span>
-                                        <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-[#18181b] text-[#d4d4d8] border border-[#27272a]">
-                                            {preview.language}
-                                        </span>
-                                    </div>
-                                    <p className="text-xs text-[#a1a1aa] truncate">{preview.description}</p>
-                                </div>
-                                <div className="flex items-center gap-3 shrink-0 text-xs font-mono">
-                                    <span className="px-2.5 py-1 rounded bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 whitespace-nowrap">
-                                        Score {preview.opportunity_score}/100
-                                    </span>
-                                    <span className="px-2.5 py-1 rounded bg-[#18181b] border border-[#27272a] text-[#d4d4d8] whitespace-nowrap">
-                                        {preview.congestion} · {preview.review_time}
-                                    </span>
-                                </div>
-                            </div>
-
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                                {(preview.issues || []).length === 0 ? (
-                                    <div className="col-span-2 text-center py-6 text-xs text-[#71717a]">
-                                        No open issues returned for this repository. Sign in with your GitHub PAT for full filtered browsing.
-                                    </div>
-                                ) : (
-                                    preview.issues.map((issue) => (
-                                        <div
-                                            key={issue.number}
-                                            className="p-4 rounded-xl bg-[#0c0c0c] border border-[#222226] flex flex-col justify-between gap-3"
-                                        >
-                                            <div className="space-y-2">
-                                                <div className="flex items-center justify-between gap-2 text-[11px] font-mono">
-                                                    <span className="text-amber-400">#{issue.number}</span>
-                                                    <span className="text-[#a1a1aa]">{issue.difficulty} · {issue.acceptance_chance}</span>
+                        <div className="story-stage-wrap">
+                            <div className="story-stage">
+                                {STORY_STEPS.map((step, idx) => (
+                                    <div key={step.num} className={`story-panel${activeStep === idx ? ' is-active' : ''}`} aria-hidden={activeStep !== idx}>
+                                        <div className="flex items-center justify-between gap-4 border-b border-[#1f2836] pb-4">
+                                            <div>
+                                                <div className="font-mono text-[11px] uppercase tracking-[0.08em] text-accent-blue">{step.num} · {step.tag}</div>
+                                                <div className="text-base font-semibold text-text-primary mt-0.5">{step.previewTitle}</div>
+                                            </div>
+                                            <span className="font-mono text-[11px] text-text-muted px-2.5 py-1 rounded-md bg-bg-well border border-[#263041] whitespace-nowrap">{step.previewMeta}</span>
+                                        </div>
+                                        <div className="flex items-center justify-center py-2">
+                                            <img src={step.illus} alt="" width="320" height="200" className="w-full max-w-[260px] h-auto" />
+                                        </div>
+                                        <div className="space-y-2.5">
+                                            {step.lines.map((line) => (
+                                                <div key={line.prefix} className="rounded-lg bg-bg-canvas border border-[#222b38] px-4 py-3 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4">
+                                                    <span className={`font-mono text-[11px] shrink-0 ${line.tone === 'emerald' ? 'text-accent-emerald' : 'text-accent-blue'}`}>{line.prefix}</span>
+                                                    <span className="text-xs text-text-secondary truncate">{line.text}</span>
                                                 </div>
-                                                <p className="text-xs font-medium text-white line-clamp-2">{issue.title}</p>
+                                            ))}
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section id="explorer" className="border-t border-[#1e2633] py-20">
+                <div className="landing-wrap">
+                    <div className="v-card p-6 md:p-8 space-y-6 reveal" data-reveal>
+                        <div className="flex flex-col md:flex-row md:items-end justify-between gap-5">
+                            <div>
+                                <p className="v-eyebrow">~/ LIVE EXPLORER</p>
+                                <h2 className="mt-2 text-2xl font-bold tracking-[-0.02em] text-text-primary">Inspect any public repository right now</h2>
+                                <p className="text-sm text-text-secondary mt-1.5">No login required. Preview opportunity score, congestion, and open issues before creating an account.</p>
+                            </div>
+                            <form onSubmit={(e) => { e.preventDefault(); handleInspectRepo(repoInput); }} className="flex items-center gap-2 w-full md:w-auto">
+                                <input id="explorer-repo-input" name="repo" type="text" value={repoInput} onChange={(e) => setRepoInput(e.target.value)} placeholder="owner/repo" aria-label="GitHub repository slug" className="v-input font-mono text-xs md:w-60 h-[42px]" />
+                                <button type="submit" disabled={loadingPreview} className="v-btn-primary v-btn-sm h-[42px]">{loadingPreview ? 'Loading...' : 'Inspect'}</button>
+                            </form>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2">
+                            {['tiangolo/fastapi', 'pallets/flask', 'vitejs/vite', 'vercel/next.js'].map((slug) => (
+                                <button
+                                    key={slug}
+                                    type="button"
+                                    onClick={() => handleInspectRepo(slug)}
+                                    className={`font-mono text-xs px-3 py-1.5 rounded-md border transition-colors cursor-pointer whitespace-nowrap ${
+                                        preview?.full_name?.toLowerCase() === slug.toLowerCase()
+                                            ? 'bg-bg-well border-[#579dff] text-accent-blue'
+                                            : 'bg-bg-canvas border-[#232b38] text-text-secondary hover:text-text-primary hover:border-[#364459]'
+                                    }`}
+                                >
+                                    {slug}
+                                </button>
+                            ))}
+                        </div>
+
+                        {previewError && <div className="p-3 rounded-lg bg-red-500/10 border border-red-500/30 text-xs text-red-300" role="alert">{previewError}</div>}
+
+                        {preview && (
+                            <div className="space-y-4">
+                                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-xl bg-bg-canvas border border-[#222b38]">
+                                    <div className="min-w-0 space-y-1">
+                                        <div className="flex items-center gap-2 flex-wrap">
+                                            <span className="font-mono text-sm font-semibold text-text-primary">{preview.full_name}</span>
+                                            <span className="font-mono text-[11px] px-2 py-0.5 rounded bg-bg-well border border-[#283244] text-text-secondary">{preview.language}</span>
+                                        </div>
+                                        <p className="text-xs text-text-muted truncate">{preview.description}</p>
+                                    </div>
+                                    <div className="flex items-center gap-2 shrink-0 font-mono text-xs">
+                                        <span className="px-2.5 py-1 rounded-md bg-accent-emerald/10 border border-accent-emerald/30 text-accent-emerald whitespace-nowrap">Score {preview.opportunity_score}/100</span>
+                                        <span className="px-2.5 py-1 rounded-md bg-bg-well border border-[#283244] text-text-secondary whitespace-nowrap">{preview.congestion} · {preview.review_time}</span>
+                                    </div>
+                                </div>
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                                    {(preview.issues || []).length === 0 ? (
+                                        <div className="col-span-2 text-center py-6 text-xs text-text-muted">No open issues returned for this repository. Sign in with your GitHub token for full filtered browsing.</div>
+                                    ) : preview.issues.map((issue) => (
+                                        <div key={issue.number} className="p-4 rounded-xl bg-bg-canvas border border-[#222b38] flex flex-col justify-between gap-3">
+                                            <div className="space-y-2">
+                                                <div className="flex items-center justify-between gap-2 font-mono text-[11px]">
+                                                    <span className="text-accent-blue">#{issue.number}</span>
+                                                    <span className="text-text-muted">{issue.difficulty} · {issue.acceptance_chance}</span>
+                                                </div>
+                                                <p className="text-sm font-medium text-text-primary line-clamp-2">{issue.title}</p>
                                                 {issue.labels?.length > 0 && (
                                                     <div className="flex flex-wrap gap-1.5">
                                                         {issue.labels.map((lbl) => (
-                                                            <span key={lbl} className="text-[10px] px-2 py-0.5 rounded bg-[#16161a] border border-[#26262a] text-[#a1a1aa]">
-                                                                {lbl}
-                                                            </span>
+                                                            <span key={lbl} className="font-mono text-[10px] px-2 py-0.5 rounded bg-bg-well border border-[#263041] text-text-secondary">{lbl}</span>
                                                         ))}
                                                     </div>
                                                 )}
                                             </div>
-                                            <button
-                                                type="button"
-                                                onClick={() => handleStartWithRepo(preview.full_name, issue.number)}
-                                                className="btn-secondary text-xs w-full py-1.5 justify-center whitespace-nowrap"
-                                            >
-                                                Generate AI Roadmap for #{issue.number}
+                                            <button type="button" onClick={() => handleStartWithRepo(preview.full_name, issue.number)} className="v-btn-secondary v-btn-sm w-full">
+                                                Open roadmap for #{issue.number} ↗
                                             </button>
                                         </div>
-                                    ))
-                                )}
+                                    ))}
+                                </div>
                             </div>
-                        </div>
-                    )}
+                        )}
+                    </div>
                 </div>
             </section>
 
-            {/* Maintainer Badge Section */}
-            <section id="badge" className="max-w-6xl mx-auto px-6 pb-16">
-                <div className="bg-[#121215] border border-[#222226] rounded-2xl p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-                    <div className="space-y-2 max-w-xl">
-                        <span className="text-xs font-mono uppercase tracking-wider text-amber-400">For Maintainers</span>
-                        <h2 className="text-base font-semibold text-white">Add an &ldquo;Open in Vectr&rdquo; badge to CONTRIBUTING.md</h2>
-                        <p className="text-xs text-[#a1a1aa] leading-relaxed">
-                            Send first-time contributors directly into a guided codebase breakdown for your repository instead of answering basic setup questions repeatedly.
+            <section className="border-t border-[#1e2633] py-20">
+                <div className="landing-wrap grid grid-cols-1 lg:grid-cols-[0.9fr_1.1fr] gap-10 items-center">
+                    <div className="reveal" data-reveal>
+                        <p className="v-eyebrow">~/ BUILT FOR REAL REPOS</p>
+                        <h2 className="mt-3 text-[clamp(26px,3vw,38px)] font-bold tracking-[-0.03em] leading-[1.12] text-text-primary">
+                            Contribute to repositories across the globe.
+                        </h2>
+                        <p className="mt-4 text-sm text-text-secondary leading-relaxed max-w-md">
+                            Vectr reads live GitHub context, encrypts your personal access token at rest, and runs Nova strictly read-only—proposing drafts you explicitly review and submit.
                         </p>
-                    </div>
-                    <div className="flex-1 max-w-lg space-y-2.5">
-                        <div className="flex items-center gap-2">
-                            <input
-                                type="text"
-                                value={badgeRepo}
-                                onChange={(e) => setBadgeRepo(e.target.value)}
-                                placeholder="your-org/your-repo"
-                                aria-label="Maintainer badge repository slug"
-                                className="bg-[#0c0c0c] border border-[#2a2a2f] rounded-lg px-3 py-1.5 text-xs font-mono text-white flex-1 focus:outline-none focus:border-amber-500/60"
-                            />
-                            <button
-                                type="button"
-                                onClick={handleCopyBadge}
-                                className="btn-primary text-xs px-3.5 py-1.5 whitespace-nowrap"
-                            >
-                                {badgeCopied ? 'Copied!' : 'Copy Markdown'}
-                            </button>
+                        <div className="mt-7 grid grid-cols-3 gap-4 border-t border-[#1e2633] pt-6">
+                            <div><div className="font-mono text-sm font-semibold text-text-primary">Read-only</div><div className="text-xs text-text-muted mt-1">Nova protocol</div></div>
+                            <div><div className="font-mono text-sm font-semibold text-text-primary">Live API</div><div className="text-xs text-text-muted mt-1">GitHub issues</div></div>
+                            <div><div className="font-mono text-sm font-semibold text-text-primary">BYOK</div><div className="text-xs text-text-muted mt-1">Free tier ready</div></div>
                         </div>
-                        <pre className="p-2.5 rounded-lg bg-[#0c0c0c] border border-[#222226] text-[11px] font-mono text-[#a1a1aa] overflow-x-auto">
-                            {badgeMarkdown}
-                        </pre>
+                    </div>
+                    <div className="reveal reveal-delay-1" data-reveal>
+                        <div className="relative w-full aspect-[2/1] v-card p-3 flex items-center justify-center overflow-hidden">
+                            <img src="/world-map.svg" alt="" width="800" height="400" draggable={false} className="w-full h-full object-contain pointer-events-none select-none [mask-image:linear-gradient(to_bottom,transparent,white_12%,white_88%,transparent)]" />
+                            <svg viewBox="0 0 800 400" className="absolute inset-3 w-[calc(100%-24px)] h-[calc(100%-24px)] pointer-events-none" aria-hidden="true">
+                                <defs>
+                                    <linearGradient id="landing-arc-grad" x1="0%" y1="0%" x2="100%" y2="0%">
+                                        <stop offset="0%" stopColor="#579dff" stopOpacity="0.25" />
+                                        <stop offset="50%" stopColor="#579dff" stopOpacity="1" />
+                                        <stop offset="100%" stopColor="#4bce97" stopOpacity="0.9" />
+                                    </linearGradient>
+                                </defs>
+                                {WORLD_ROUTES.map(({ start, end }, i) => {
+                                    const p1 = projectPoint(start.lat, start.lng);
+                                    const p2 = projectPoint(end.lat, end.lng);
+                                    const midX = (p1.x + p2.x) / 2;
+                                    const midY = Math.min(p1.y, p2.y) - 50;
+                                    return (
+                                        <g key={i}>
+                                            <path d={`M ${p1.x} ${p1.y} Q ${midX} ${midY} ${p2.x} ${p2.y}`} pathLength="1" fill="none" stroke="url(#landing-arc-grad)" strokeWidth="1.8" className={`map-arc${i > 0 ? ` map-arc-delay-${i}` : ''}`} />
+                                            <circle cx={p1.x} cy={p1.y} r="3.2" fill="#579dff" />
+                                            <circle cx={p2.x} cy={p2.y} r="3.2" fill="#4bce97" />
+                                        </g>
+                                    );
+                                })}
+                            </svg>
+                        </div>
                     </div>
                 </div>
             </section>
+
+            <section id="badge" className="border-t border-[#1e2633] py-16">
+                <div className="landing-wrap">
+                    <div className="v-card p-6 md:p-8 flex flex-col lg:flex-row lg:items-center justify-between gap-6 reveal" data-reveal>
+                        <div className="space-y-2 max-w-lg">
+                            <p className="v-eyebrow">~/ FOR MAINTAINERS</p>
+                            <h2 className="text-xl font-bold text-text-primary">Add an "Open in Vectr" badge to CONTRIBUTING.md</h2>
+                            <p className="text-sm text-text-secondary leading-relaxed">Send first-time contributors straight into a guided breakdown of your repository.</p>
+                        </div>
+                        <div className="flex-1 max-w-lg space-y-2.5">
+                            <div className="flex items-center gap-2">
+                                <input id="badge-repo-input" name="badgeRepo" type="text" value={badgeRepo} onChange={(e) => setBadgeRepo(e.target.value)} placeholder="your-org/your-repo" aria-label="Maintainer badge repository slug" className="v-input font-mono text-xs h-[40px] flex-1" />
+                                <button type="button" onClick={handleCopyBadge} className="v-btn-primary v-btn-sm h-[40px]">{badgeCopied ? 'Copied!' : 'Copy markdown'}</button>
+                            </div>
+                            <pre className="p-3 rounded-lg bg-bg-canvas border border-[#222b38] text-[11px] font-mono text-text-secondary whitespace-pre-wrap break-all leading-relaxed">{badgeMarkdown}</pre>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section className="border-t border-[#1e2633] py-16">
+                <div className="landing-wrap flex flex-col sm:flex-row sm:items-center justify-between gap-6 reveal" data-reveal>
+                    <h2 className="text-2xl sm:text-3xl font-bold tracking-[-0.025em] text-text-primary">Ready to contribute?</h2>
+                    <button type="button" onClick={() => { trackEvent('cta_clicked', { location: 'footer_cta' }); navigate(`${ROUTES.LOGIN}?mode=signup`); }} className="v-btn-primary">
+                        <span>Get started</span>
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            <line x1="5" y1="12" x2="19" y2="12" /><polyline points="12 5 19 12 12 19" />
+                        </svg>
+                    </button>
+                </div>
+            </section>
+
+            <footer className="border-t border-[#1e2633] py-8">
+                <div className="landing-wrap flex flex-wrap items-center justify-between gap-4 text-xs text-text-muted">
+                    <Link to={ROUTES.HOME} className="vectr-wordmark">
+                        <img src="/figma/vectr-mark.svg" alt="" width="22" height="22" />
+                        <span className="vectr-wordmark-text !text-[14px]">VECTR</span>
+                    </Link>
+                    <div className="flex items-center gap-6">
+                        <a href="https://github.com/SnippyCodes/Vectr" target="_blank" rel="noopener noreferrer" className="hover:text-text-primary transition-colors">GitHub ↗</a>
+                        <Link to={ROUTES.LOGIN} className="hover:text-text-primary transition-colors">Sign in →</Link>
+                    </div>
+                </div>
+            </footer>
         </div>
     );
 }

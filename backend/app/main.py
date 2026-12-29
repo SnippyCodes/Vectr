@@ -1,3 +1,4 @@
+import os
 from dotenv import load_dotenv
 from pathlib import Path
 backend_env = Path(__file__).resolve().parent.parent / '.env'
@@ -18,10 +19,23 @@ import models
 
 
 from database import engine
-try:
-    models.Base.metadata.create_all(bind=engine)
-except Exception:
-    pass  # Already handled in database.py
+from sqlalchemy import text
+
+
+def initialize_schema(db_engine):
+    """Serialize create_all across workers starting against the same database."""
+    try:
+        with db_engine.begin() as connection:
+            if connection.dialect.name == "sqlite":
+                connection.exec_driver_sql("BEGIN IMMEDIATE")
+            elif connection.dialect.name == "postgresql":
+                connection.execute(text("SELECT pg_advisory_xact_lock(719409331)"))
+            models.Base.metadata.create_all(bind=connection)
+    except Exception as exc:
+        raise RuntimeError("Vectr database schema initialization failed") from exc
+
+
+initialize_schema(engine)
 
 app = FastAPI()
 
@@ -40,6 +54,12 @@ origins = [
     "http://localhost:5173",   # local dev only
     "http://127.0.0.1:5173",  # local dev only
 ]
+
+# Allow a side-by-side local preview without widening production CORS.
+if os.getenv("VECTR_LOCAL_PREVIEW") == "1" and not any(
+    os.getenv(k, "").lower() == "production" for k in ("ENV", "ENVIRONMENT")
+):
+    origins.append("http://localhost:5174")
 
 app.add_middleware(
     CORSMiddleware,
@@ -68,4 +88,4 @@ def read_root():
 
 @app.get('/health')
 def health_check():
-    return {'status': 'healthy', 'service': 'Vectr API', 'version': '1.0.0'}
+    return {'status': 'healthy', 'service': 'Vectr API', 'version': '1.0.0', 'nova_protocol': 2}

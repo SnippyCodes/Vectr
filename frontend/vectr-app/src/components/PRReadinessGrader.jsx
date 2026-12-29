@@ -1,9 +1,34 @@
-import React, { useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
+
+function CheckStatusIcon({ status }) {
+    if (status === 'pass') {
+        return (
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#4bce97" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="mt-0.5 shrink-0" aria-hidden="true">
+                <polyline points="20 6 9 17 4 12" />
+            </svg>
+        );
+    }
+    if (status === 'warn') {
+        return (
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#f59e0b" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="mt-0.5 shrink-0" aria-hidden="true">
+                <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+                <line x1="12" y1="9" x2="12" y2="13" />
+                <line x1="12" y1="17" x2="12.01" y2="17" />
+            </svg>
+        );
+    }
+    return (
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#f87171" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="mt-0.5 shrink-0" aria-hidden="true">
+            <circle cx="12" cy="12" r="10" />
+            <line x1="15" y1="9" x2="9" y2="15" />
+            <line x1="9" y1="9" x2="15" y2="15" />
+        </svg>
+    );
+}
 
 /**
  * PRReadinessGrader — Evaluates pull request quality against real-world
- * open source maintainer standards (Conventional Commits, issue linking,
- * testing proof, and diff hygiene).
+ * open source maintainer standards.
  */
 export default function PRReadinessGrader({
     prTitle = '',
@@ -11,49 +36,44 @@ export default function PRReadinessGrader({
     codeDiff = '',
     issueNumber = '',
     onApplyPolish,
-    disabled = false
+    disabled = false,
 }) {
     const [isPolishing, setIsPolishing] = useState(false);
     const [showBreakdown, setShowBreakdown] = useState(false);
 
-    // ─── Real-time criteria evaluations ─────────────────────────────
     const analysis = useMemo(() => {
         let score = 0;
         const checks = [];
 
-        // 1. Issue Linking (25 pts)
         const issueRegex = new RegExp(`(?:fixes|closes|resolves)\\s+#${issueNumber || '\\d+'}`, 'i');
-        const hasIssueLink = issueRegex.test(prBody) || issueRegex.test(prTitle);
-        if (hasIssueLink) {
+        if (issueRegex.test(prBody) || issueRegex.test(prTitle)) {
             score += 25;
             checks.push({
                 id: 'issue-link',
-                label: `Properly links issue #${issueNumber || 'target'}`,
+                label: `Links issue #${issueNumber || 'target'}`,
                 status: 'pass',
                 points: 25,
-                hint: 'Open-source maintainers require closing keywords (Fixes #...) so GitHub automatically closes issues upon merge.'
+                hint: 'Maintainers rely on closing keywords (Fixes #...) to close issues on merge.',
             });
         } else {
             checks.push({
                 id: 'issue-link',
-                label: `Missing issue closing tag (e.g. Fixes #${issueNumber || '123'})`,
+                label: `Missing closing tag (Fixes #${issueNumber || '123'})`,
                 status: 'fail',
                 points: 0,
-                hint: 'Add "Fixes #' + (issueNumber || '123') + '" in your PR description to link the issue.'
+                hint: `Add "Fixes #${issueNumber || '123'}" in your PR description.`,
             });
         }
 
-        // 2. Conventional Commit Title (25 pts)
         const conventionalRegex = /^(feat|fix|docs|refactor|perf|test|chore|style|ci)(\([a-z0-9-_/.]+\))?:\s+.{6,}/i;
-        const isConventional = conventionalRegex.test(prTitle.trim());
-        if (isConventional) {
+        if (conventionalRegex.test(prTitle.trim())) {
             score += 25;
             checks.push({
                 id: 'title-spec',
-                label: 'Follows Conventional Commits standard',
+                label: 'Conventional Commit title',
                 status: 'pass',
                 points: 25,
-                hint: 'Clean Conventional Commit format (feat:, fix:, docs:) makes automated changelog generation work.'
+                hint: 'Clear prefix format helps automated changelogs and triage.',
             });
         } else {
             const hasPrefix = /^(feat|fix|docs|refactor|chore):/i.test(prTitle.trim());
@@ -61,263 +81,148 @@ export default function PRReadinessGrader({
             score += points;
             checks.push({
                 id: 'title-spec',
-                label: 'Title does not follow Conventional Commits format',
+                label: 'Use Conventional Commit prefix',
                 status: points > 0 ? 'warn' : 'fail',
                 points,
-                hint: 'Use standard prefix like "fix: resolve memory leak in parser" or "feat: add oauth callback".'
+                hint: 'Prefer prefixes like "fix: ..." or "docs: ...".',
             });
         }
 
-        // 3. Testing & Verification Proof (25 pts)
         const hasChecklist = /-\s*\[[ x]\]/i.test(prBody);
         const mentionsTests = /(test|verified|reproduced|checked|unit test|pytest|npm test|spec)/i.test(prBody);
         if (hasChecklist && mentionsTests) {
             score += 25;
             checks.push({
                 id: 'testing-proof',
-                label: 'Includes test checklist and verification steps',
+                label: 'Includes test checklist',
                 status: 'pass',
                 points: 25,
-                hint: 'Reviewers prioritize PRs that prove tests have run and passed.'
+                hint: 'Reviewers prioritize PRs that prove verification steps ran.',
             });
         } else if (hasChecklist || mentionsTests) {
             score += 12;
             checks.push({
                 id: 'testing-proof',
-                label: 'Partial testing notes provided',
+                label: 'Partial testing notes',
                 status: 'warn',
                 points: 12,
-                hint: 'Add markdown checkboxes (`- [x] Unit tests pass`) to confirm full verification.'
+                hint: 'Add markdown checkboxes (`- [x] Unit tests pass`).',
             });
         } else {
             checks.push({
                 id: 'testing-proof',
-                label: 'No testing checklist or proof detected',
+                label: 'No verification proof detected',
                 status: 'fail',
                 points: 0,
-                hint: 'Maintainers often reject PRs lacking verification proof or test cases.'
+                hint: 'Include how you verified this change.',
             });
         }
 
-        // 4. Description Detail & Diff Hygiene (25 pts)
         const bodyLength = prBody.trim().length;
         const hasSensitiveTerms = /(api[_-]?key|secret|password|token|\.env|node_modules)/i.test(codeDiff + prBody);
-        
         if (hasSensitiveTerms) {
             checks.push({
                 id: 'diff-hygiene',
-                label: 'Potential sensitive data or unwanted artifacts flagged',
+                label: 'Sensitive term flagged in text/diff',
                 status: 'fail',
                 points: 0,
-                hint: 'Ensure secrets, .env files, or temporary artifacts are excluded from the pull request.'
+                hint: 'Verify no secrets, .env files, or build artifacts are included.',
             });
         } else if (bodyLength > 120 && prBody.includes('##')) {
             score += 25;
             checks.push({
                 id: 'diff-hygiene',
-                label: 'Thorough description with structured markdown headers',
+                label: 'Structured markdown description',
                 status: 'pass',
                 points: 25,
-                hint: 'Well-structured descriptions reduce reviewer friction and speed up approvals.'
+                hint: 'Clear headers reduce reviewer back-and-forth.',
             });
         } else if (bodyLength > 40) {
             score += 15;
             checks.push({
                 id: 'diff-hygiene',
-                label: 'Basic description provided (could be more detailed)',
+                label: 'Description could be clearer',
                 status: 'warn',
                 points: 15,
-                hint: 'Break down your changes with "## Description" and "## Changes Made" headers.'
+                hint: 'Add "## Summary" and "## Verification" headers.',
             });
         } else {
             checks.push({
                 id: 'diff-hygiene',
-                label: 'Description is too brief or empty',
+                label: 'Description is too brief',
                 status: 'fail',
                 points: 0,
-                hint: 'Provide context on WHY the change was made, not just WHAT was changed.'
+                hint: 'Explain why this change is needed.',
             });
         }
 
         return { score: Math.min(100, Math.max(0, score)), checks };
     }, [prTitle, prBody, codeDiff, issueNumber]);
 
-    // Color & status badge resolution
-    const getGradeInfo = (score) => {
-        if (score >= 85) return {
-            color: '#10b981',
-            bg: 'rgba(16, 185, 129, 0.12)',
-            border: 'rgba(16, 185, 129, 0.3)',
-            label: 'Ready to Merge',
-            desc: 'High maintainer confidence. Exceeds standard open-source review criteria.'
-        };
-        if (score >= 60) return {
-            color: '#f59e0b',
-            bg: 'rgba(245, 158, 11, 0.12)',
-            border: 'rgba(245, 158, 11, 0.3)',
-            label: 'Needs Polish',
-            desc: 'Solid foundation, but missing key maintainer checklists or commit conventions.'
-        };
-        return {
-            color: '#ef4444',
-            bg: 'rgba(239, 68, 68, 0.12)',
-            border: 'rgba(239, 68, 68, 0.3)',
-            label: 'Changes Required',
-            desc: 'PR is likely to be rejected or stalled by maintainers in its current state.'
-        };
-    };
+    const color = analysis.score >= 85 ? '#4bce97' : analysis.score >= 60 ? '#f59e0b' : '#f87171';
+    const label = analysis.score >= 85 ? 'Ready to review' : analysis.score >= 60 ? 'Needs polish' : 'Incomplete';
 
-    const grade = getGradeInfo(analysis.score);
-
-    // ─── 1-Click AI Polish Generator ─────────────────────────────────
     const handlePolish = () => {
         if (!onApplyPolish || disabled) return;
         setIsPolishing(true);
-
         setTimeout(() => {
-            // Clean title extraction
-            let cleanSummary = prTitle
+            const cleanSummary = prTitle
                 .replace(/^Fix\s*#\d+:\s*/i, '')
                 .replace(/^(feat|fix|docs|refactor|chore):\s*/i, '')
                 .trim() || 'resolve contribution issue';
 
-            // Conventional title
-            const polishedTitle = `fix: ${cleanSummary.toLowerCase()}`;
-
-            // Gold-standard PR Body
-            const polishedBody = `## Summary of Changes
-Addresses and resolves the problem reported in **Issue #${issueNumber || '1'}**. 
-
-### Motivation & Context
-This PR updates the implementation to ensure proper error handling and prevent unexpected regressions during runtime execution.
-
----
-
-## Key Modifications
-- Corrected logic handling in target files
-- Aligned function signatures and schema expectations
-- Cleaned up unneeded debug statements and temporary artifacts
-
----
-
-## Testing & Verification
-- [x] Local unit tests passed cleanly
-- [x] Manual reproduction and end-to-end flow verified
-- [x] No sensitive environment variables or uncommitted secrets included
-
----
-
-## Related Issue
-Fixes #${issueNumber || '1'}
-Closes #${issueNumber || '1'}`;
-
-            onApplyPolish(polishedTitle, polishedBody);
+            onApplyPolish(
+                `fix: ${cleanSummary.toLowerCase()}`,
+                `## Summary\n\nResolves #${issueNumber || '1'}.\n\n## Verification\n\n- [x] Local checks passed\n- [x] Manual verification complete\n\nCloses #${issueNumber || '1'}`
+            );
             setIsPolishing(false);
-        }, 300);
+        }, 250);
     };
 
     return (
-        <div className="rounded-xl border p-4 mb-4 transition-all duration-300"
-             style={{
-                 background: 'linear-gradient(135deg, rgba(15, 23, 42, 0.8) 0%, rgba(30, 41, 59, 0.6) 100%)',
-                 borderColor: grade.border,
-                 boxShadow: `0 8px 24px -6px ${grade.bg}`
-             }}>
-            
-            {/* Header row: Score, Grade Badge, AI Polish Action */}
-            <div className="flex items-center justify-between gap-4">
+        <div className="v-well p-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
-                    {/* Radial/circular score indicator */}
-                    <div className="relative flex items-center justify-center w-12 h-12 rounded-xl flex-shrink-0"
-                         style={{ background: grade.bg, border: `1.5px solid ${grade.border}` }}>
-                        <span className="text-base font-bold font-mono tracking-tight" style={{ color: grade.color }}>
-                            {analysis.score}
-                        </span>
-                    </div>
-
+                    <span className="font-mono text-lg font-semibold" style={{ color }}>{analysis.score}</span>
                     <div>
-                        <div className="flex items-center gap-2">
-                            <h4 className="text-xs font-semibold uppercase tracking-wider text-text-muted">
-                                PR Readiness Score
-                            </h4>
-                            <span className="text-[10px] font-medium px-2 py-0.5 rounded-full"
-                                  style={{ background: grade.bg, color: grade.color, border: `1px solid ${grade.border}` }}>
-                                {grade.label}
-                            </span>
-                        </div>
-                        <p className="text-[11px] text-text-secondary mt-0.5 max-w-sm">
-                            {grade.desc}
-                        </p>
+                        <div className="text-xs font-semibold text-text-primary">{label}</div>
+                        <div className="text-[11px] font-mono text-text-muted">PR readiness score</div>
                     </div>
                 </div>
-
                 <div className="flex items-center gap-2">
                     <button
                         type="button"
                         onClick={() => setShowBreakdown(!showBreakdown)}
-                        className="text-xs px-2.5 py-1.5 rounded-lg border border-border-default/60 text-text-muted hover:text-text-primary hover:border-text-muted transition-colors"
+                        className="text-xs px-3 py-1.5 rounded-md border border-[#2a3444] text-text-secondary hover:text-text-primary cursor-pointer"
                     >
-                        {showBreakdown ? 'Hide Criteria' : 'View Breakdown'}
+                        {showBreakdown ? 'Hide checks' : 'Checks'}
                     </button>
-
                     <button
                         type="button"
                         onClick={handlePolish}
                         disabled={disabled || isPolishing || analysis.score === 100}
-                        className="text-xs px-3 py-1.5 rounded-lg font-semibold flex items-center gap-1.5 transition-all shadow-md active:scale-95 disabled:opacity-50 disabled:pointer-events-none"
-                        style={{
-                            background: 'linear-gradient(135deg, #6366f1 0%, #a855f7 100%)',
-                            color: '#ffffff',
-                            border: '1px solid rgba(255, 255, 255, 0.2)'
-                        }}
-                        title="Rewrite title and description to match high-standard open source maintainer guidelines"
+                        className="v-btn-secondary v-btn-sm"
                     >
-                        {isPolishing ? (
-                            <span className="inline-block animate-spin w-3 h-3 border-2 border-white border-t-transparent rounded-full" />
-                        ) : (
-                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                                <path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/>
-                            </svg>
-                        )}
-                        <span>AI Polish PR</span>
+                        {isPolishing ? 'Polishing...' : 'Polish draft'}
                     </button>
                 </div>
             </div>
 
-            {/* Score Progress Bar */}
-            <div className="w-full bg-slate-800/80 h-1.5 rounded-full overflow-hidden mt-3 border border-white/5">
-                <div 
-                    className="h-full rounded-full transition-all duration-500 ease-out"
-                    style={{
-                        width: `${analysis.score}%`,
-                        backgroundColor: grade.color,
-                        boxShadow: `0 0 8px ${grade.color}`
-                    }}
-                />
+            <div className="w-full h-1 rounded-full bg-bg-canvas mt-3 overflow-hidden">
+                <div className="h-full rounded-full transition-all duration-300" style={{ width: `${analysis.score}%`, backgroundColor: color }} />
             </div>
 
-            {/* Expandable Criteria Breakdown */}
             {showBreakdown && (
-                <div className="mt-3 pt-3 border-t border-white/10 grid grid-cols-1 md:grid-cols-2 gap-2 text-xs">
+                <div className="mt-3 pt-3 border-t border-[#263041] grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
                     {analysis.checks.map((check) => (
-                        <div key={check.id} className="p-2.5 rounded-lg bg-slate-900/60 border border-white/5 flex items-start gap-2.5">
-                            <span className="mt-0.5 flex-shrink-0 text-sm">
-                                {check.status === 'pass' && '✅'}
-                                {check.status === 'warn' && '⚠️'}
-                                {check.status === 'fail' && '❌'}
-                            </span>
-                            <div className="flex-1 min-w-0">
-                                <div className="flex items-center justify-between">
-                                    <span className={`font-medium ${check.status === 'pass' ? 'text-emerald-400' : check.status === 'warn' ? 'text-amber-400' : 'text-rose-400'}`}>
-                                        {check.label}
-                                    </span>
-                                    <span className="font-mono text-[10px] text-text-muted">
-                                        +{check.points}/25
-                                    </span>
+                        <div key={check.id} className="p-2.5 rounded-lg bg-bg-shell border border-[#222a38] flex items-start gap-2.5">
+                            <CheckStatusIcon status={check.status} />
+                            <div className="min-w-0 flex-1">
+                                <div className="flex items-center justify-between gap-2">
+                                    <span className="font-medium text-text-primary truncate">{check.label}</span>
+                                    <span className="font-mono text-[10px] text-text-muted shrink-0">+{check.points}</span>
                                 </div>
-                                <p className="text-[11px] text-slate-400 mt-0.5 leading-relaxed">
-                                    {check.hint}
-                                </p>
+                                <p className="text-[11px] text-text-muted mt-0.5 leading-snug">{check.hint}</p>
                             </div>
                         </div>
                     ))}

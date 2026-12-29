@@ -4,7 +4,6 @@ import { useAuth } from '../context/AuthContext';
 import { patAPI } from '../services/api';
 import { PAT_SCOPES, PAT_TUTORIAL_STEPS, ROUTES } from '../constants';
 import { useToast } from '../components/Toast';
-import VectrBrand from '../components/VectrBrand';
 import { peekPendingRepoRedirect, trackEvent } from '../lib/analytics';
 
 export default function PATPage() {
@@ -69,7 +68,10 @@ export default function PATPage() {
         <div className="min-h-screen flex flex-col bg-[#051424] text-text-primary font-sans relative overflow-x-hidden">
             <header className="w-full border-b border-white/[0.08] bg-[#0c0c0c]/90 backdrop-blur-md sticky top-0 z-50 px-6 py-3.5 flex items-center justify-between">
                 <div className="flex items-center gap-4">
-                    <VectrBrand logoSize={44} showTag={false} />
+                    <div className="vectr-wordmark">
+                        <img src="/figma/vectr-mark.svg" alt="" width="28" height="28" />
+                        <span className="vectr-wordmark-text !text-[18px]">VECTR</span>
+                    </div>
                     <span className="ml-2 px-3 py-1 text-xs font-mono font-medium rounded-full bg-[#22d3ee]/10 text-[#22d3ee] border border-[#22d3ee]/25 flex items-center gap-1.5">
                         <span className="w-1.5 h-1.5 rounded-full bg-[#22d3ee]" />
                         Step 1 of 2: Connect GitHub PAT

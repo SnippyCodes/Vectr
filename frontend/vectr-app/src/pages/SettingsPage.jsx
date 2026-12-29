@@ -4,7 +4,6 @@ import { useAuth } from '../context/AuthContext';
 import { authAPI } from '../services/api';
 import { useToast } from '../components/Toast';
 import { EXPERIENCE_LEVELS, PAT_SCOPES, PAT_TUTORIAL_STEPS, ROUTES } from '../constants';
-import VectrBrand from '../components/VectrBrand';
 import LLMKeyVaultSection from '../components/LLMKeyVaultSection';
 import { isValidRepoSlug, trackEvent } from '../lib/analytics';
 
@@ -48,7 +47,10 @@ export default function SettingsPage() {
         <div className="p-4 sm:p-6 md:p-8 max-w-6xl mx-auto fade-in space-y-6 bg-[#080808] min-h-screen text-[#fafafa] select-none">
             <div>
                 <div className="flex items-center gap-3 mb-1.5 flex-wrap">
-                    <VectrBrand logoSize={38} showTag={false} />
+                    <div className="vectr-wordmark">
+                        <img src="/figma/vectr-mark.svg" alt="" width="26" height="26" />
+                        <span className="vectr-wordmark-text !text-[17px]">VECTR</span>
+                    </div>
                     <span className="text-[#333333] hidden sm:inline">|</span>
                     <h1 className="text-xl font-bold text-white tracking-tight font-mono uppercase">
                         Cockpit Settings & Vault

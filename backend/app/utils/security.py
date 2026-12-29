@@ -42,23 +42,25 @@ def _b64url_decode(data: str) -> bytes:
     return base64.urlsafe_b64decode(data + padding)
 
 
-def create_access_token(email: str, ttl_seconds: Optional[int] = None) -> str:
+def create_access_token(email: str, ttl_seconds: Optional[int] = None, *, firebase_uid: Optional[str] = None) -> str:
     """Create a compact HMAC-SHA256 signed session JWT for the authenticated email."""
     if ttl_seconds is None:
         ttl_days = int(os.getenv("SESSION_TTL_DAYS", "30"))
         ttl_seconds = max(3600, ttl_days * 86400)
     now = int(time.time())
     header = _b64url_encode(json.dumps({"alg": "HS256", "typ": "JWT"}, separators=(",", ":")).encode("utf-8"))
-    payload = _b64url_encode(
-        json.dumps({"sub": email.strip().lower(), "iat": now, "exp": now + ttl_seconds}, separators=(",", ":")).encode("utf-8")
-    )
+    claims = {"sub": email.strip().lower(), "iat": now, "exp": now + ttl_seconds,
+              "method": "firebase" if firebase_uid else "password"}
+    if firebase_uid:
+        claims["uid"] = firebase_uid
+    payload = _b64url_encode(json.dumps(claims, separators=(",", ":")).encode("utf-8"))
     signing_input = f"{header}.{payload}".encode("ascii")
     sig = _b64url_encode(hmac.new(_get_jwt_secret(), signing_input, hashlib.sha256).digest())
     return f"{header}.{payload}.{sig}"
 
 
-def verify_access_token(token: str) -> Optional[str]:
-    """Verify HMAC-SHA256 signed JWT and return the subject email, or None if invalid/expired."""
+def verify_access_token(token: str) -> Optional[dict]:
+    """Return signed claims only for sessions issued with an explicit login method."""
     try:
         parts = token.split(".")
         if len(parts) != 3:
@@ -79,27 +81,34 @@ def verify_access_token(token: str) -> Optional[str]:
             return None
 
         sub = payload.get("sub")
-        return sub.strip().lower() if isinstance(sub, str) and sub.strip() else None
+        if not isinstance(sub, str) or not sub or payload.get("method") not in ("password", "firebase"):
+            return None
+        return payload
     except Exception:
         return None
 
 
-def get_current_user(
+def get_session_claims(
     authorization: Optional[str] = Header(default=None),
-    db: Session = Depends(get_db),
-) -> models.User:
-    """Authenticate request via Bearer session JWT and resolve the User record."""
+) -> dict:
     if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(status_code=401, detail="Authentication required")
 
     token = authorization[7:].strip()
-    email = verify_access_token(token)
-    if not email:
+    claims = verify_access_token(token)
+    if not claims:
         raise HTTPException(status_code=401, detail="Invalid or expired session token")
+    return claims
 
-    user = db.query(models.User).filter(func.lower(models.User.email) == email).first()
+
+def get_current_user(claims: dict = Depends(get_session_claims), db: Session = Depends(get_db)) -> models.User:
+    user = db.query(models.User).filter(func.lower(models.User.email) == claims["sub"]).first()
     if not user:
         raise HTTPException(status_code=401, detail="User session is no longer valid")
+    if claims["method"] == "firebase":
+        identity = db.get(models.FirebaseIdentity, claims.get("uid"))
+        if not identity or identity.user_email != user.email:
+            raise HTTPException(status_code=401, detail="Identity binding no longer valid")
     return user
 
 
@@ -110,9 +119,10 @@ def is_founder_email(email: str) -> bool:
     return bool(allowed and email.strip().lower() in allowed)
 
 
-def require_founder(current_user: models.User = Depends(get_current_user)) -> models.User:
+def require_founder(current_user: models.User = Depends(get_current_user),
+                    claims: dict = Depends(get_session_claims)) -> models.User:
     """Restrict access to founder allowlisted users configured via FOUNDER_EMAILS."""
-    if not is_founder_email(current_user.email):
+    if claims["method"] != "firebase" or not is_founder_email(current_user.email):
         raise HTTPException(status_code=403, detail="Founder access required")
     return current_user
 
@@ -145,8 +155,16 @@ def _get_firebase_certs(force_refresh: bool = False) -> Dict[str, str]:
     return certs
 
 
-def verify_firebase_id_token(id_token: str) -> str:
-    """Verify a Firebase ID JWT using Google's public X.509 certificates and return the verified email."""
+def verified_identity(uid, email, verified) -> tuple[str, str]:
+    if not isinstance(uid, str) or not uid.strip() or len(uid) > 128:
+        raise ValueError("Invalid Firebase subject")
+    if verified is not True or not isinstance(email, str) or "@" not in email or len(email) > 100:
+        raise ValueError("Verified email required")
+    return uid, email.strip().lower()
+
+
+def verify_firebase_id_token(id_token: str) -> tuple[str, str]:
+    """Verify the Firebase signature and identity claims for the configured project."""
     parts = id_token.split(".")
     if len(parts) != 3:
         raise ValueError("Malformed Firebase ID token")
@@ -171,7 +189,12 @@ def verify_firebase_id_token(id_token: str) -> str:
     signature = _b64url_decode(sig_b64)
     public_key.verify(signature, signing_input, padding.PKCS1v15(), hashes.SHA256())
 
-    claims = json.loads(_b64url_decode(payload_b64))
+    return firebase_token_identity(id_token)
+
+
+def firebase_token_identity(id_token: str) -> tuple[str, str]:
+    """Validate claims after Google or the local certificate verifier authenticates this token."""
+    claims = json.loads(_b64url_decode(id_token.split(".")[1]))
     project_id = os.getenv("FIREBASE_PROJECT_ID", "vectropensource").strip() or "vectropensource"
     now = time.time()
 
@@ -185,10 +208,4 @@ def verify_firebase_id_token(id_token: str) -> str:
     iat = claims.get("iat")
     if not isinstance(iat, (int, float)) or iat > now + 300:
         raise ValueError("Firebase token issued in the future")
-    if not claims.get("sub"):
-        raise ValueError("Missing Firebase token subject")
-
-    email = claims.get("email")
-    if not isinstance(email, str) or "@" not in email:
-        raise ValueError("No email associated with this account")
-    return email.strip().lower()
+    return verified_identity(claims.get("sub"), claims.get("email"), claims.get("email_verified"))

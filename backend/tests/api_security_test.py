@@ -1,20 +1,9 @@
 import os
-import sys
-from pathlib import Path
 from unittest.mock import patch
 
 import httpx
 import pytest
-from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
-
-# Ensure backend directory is importable regardless of working directory
-BACKEND_DIR = Path(__file__).resolve().parent.parent
-if str(BACKEND_DIR) not in sys.path:
-    sys.path.insert(0, str(BACKEND_DIR))
-
-os.environ.setdefault("ENCRYPTION_KEY", Fernet.generate_key().decode())
-os.environ.setdefault("DATABASE_URL", f"sqlite:///{BACKEND_DIR / 'test_vectr.db'}")
 
 from app.main import app  # noqa: E402
 from app.services.ai_service import call_ai_engine  # noqa: E402
@@ -27,20 +16,36 @@ from app.utils.repo_analyzer import (  # noqa: E402
     validate_repo_name,
     validate_slug,
 )
-from database import Base, engine  # noqa: E402
-
-
-@pytest.fixture(autouse=True)
-def clean_database():
-    Base.metadata.drop_all(bind=engine)
-    Base.metadata.create_all(bind=engine)
-    yield
-    Base.metadata.drop_all(bind=engine)
 
 
 @pytest.fixture()
 def client():
     return TestClient(app)
+
+
+def test_nova_key_and_model_routing(client, monkeypatch):
+    monkeypatch.setenv("USE_NOVA", "true")
+    token = client.post("/user/signup", json={
+        "email": "chat@example.com", "password": "strong-password-1", "level": "Intermediate",
+    }).json()["access_token"]
+    headers = {"Authorization": f"Bearer {token}", "X-AI-Provider": "groq",
+               "X-AI-Key": "gsk_test_fixture", "X-AI-Model": "gsk_test_fixture"}
+    body = {"repo_name": "octocat/hello-world", "issues_context": [],
+            "messages": [{"role": "user", "content": "How should I start?"}]}
+    with patch("app.services.ai_service.httpx.post") as post:
+        res = client.post("/nova/ask", headers=headers, json=body)
+        assert res.json()["detail"] == {"ai_error": "invalid_model"}
+        post.assert_not_called()
+        headers["X-AI-Model"] = "llama-3.3-70b-versatile"
+        post.return_value = httpx.Response(401, text="gsk_test_fixture")
+        res = client.post("/nova/ask", headers=headers, json=body)
+        assert res.status_code == 502
+        assert res.json() == {"detail": {"ai_error": "invalid_key"}}
+        post.assert_called_once()
+        assert post.call_args.kwargs["headers"]["Authorization"] == "Bearer gsk_test_fixture"
+        assert post.call_args.kwargs["json"]["model"] == headers["X-AI-Model"]
+        post.return_value = httpx.Response(200, json={"choices": [{"message": {"content": "Run the tests."}}]})
+        assert client.post("/nova/ask", headers=headers, json=body).json()["reply"] == "Run the tests."
 
 
 def test_health_and_root(client):
@@ -244,7 +249,8 @@ def test_founder_growth_metrics_fail_closed_and_aggregation(client, monkeypatch)
     assert client.get("/admin/growth-metrics").status_code == 401
 
     monkeypatch.setenv("FOUNDER_EMAILS", "founder@vectropensource.me")
-    founder = client.post("/user/signup", json={"email": "founder@vectropensource.me", "password": "founder-pass-1"}).json()
+    with patch("app.routers.auth.verify_firebase_id_token", return_value=("uid-founder", "founder@vectropensource.me")):
+        founder = client.post("/user/google-login", headers={"Authorization": "Bearer test"}).json()
     member = client.post("/user/signup", json={"email": "dev@example.com", "password": "member-pass-1"}).json()
 
     assert founder["is_founder"] is True
@@ -266,7 +272,8 @@ def test_founder_growth_metrics_fail_closed_and_aggregation(client, monkeypatch)
     assert client.get("/admin/growth-metrics", headers={"Authorization": f"Bearer {founder['access_token']}"}).status_code == 403
 
 
-def test_google_login_verifies_firebase_jwt_without_firebase_api_key(client, monkeypatch):
+@pytest.mark.parametrize("verified", [True, False, None, "true"])
+def test_google_login_verifies_firebase_jwt_without_firebase_api_key(client, monkeypatch, verified):
     import base64
     import datetime
     import json
@@ -306,6 +313,7 @@ def test_google_login_verifies_firebase_jwt_without_firebase_api_key(client, mon
                 "iss": "https://securetoken.google.com/vectropensource",
                 "sub": "firebase-uid-123",
                 "email": "OAuthUser@Example.com",
+                **({"email_verified": verified} if verified is not None else {}),
                 "iat": now - 10,
                 "exp": now + 3600,
             }
@@ -330,6 +338,9 @@ def test_google_login_verifies_firebase_jwt_without_firebase_api_key(client, mon
     with patch("app.utils.security.httpx.get", side_effect=fake_cert_get):
         res = client.post("/user/google-login", headers={"Authorization": f"Bearer {fake_firebase_jwt}"})
 
+    if verified is not True:
+        assert res.status_code == 401
+        return
     assert res.status_code == 200
     body = res.json()
     assert body["email"] == "oauthuser@example.com"

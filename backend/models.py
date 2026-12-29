@@ -10,6 +10,12 @@ class User(Base):
     experience_lvl = Column(String(20), nullable=False)
 
 
+class FirebaseIdentity(Base):
+    __tablename__ = "FirebaseIdentity"
+    uid = Column(String(128), primary_key=True)
+    user_email = Column(String(100), ForeignKey("UserInfo.email"), unique=True, nullable=False)
+
+
 class Contributions(Base):
     __tablename__ = "Contributions"
     id = Column(Integer, primary_key=True, index=True)
