@@ -392,7 +392,10 @@ export default function LoginPage() {
 
                             {mode === 'signup' && (
                                 <p className="login-legal">
-                                    By creating an account you agree to Vectr's Terms and Privacy Policy.
+                                    By creating an account you agree to Vectr&apos;s{' '}
+                                    <Link to={ROUTES.TERMS} className="underline hover:text-text-primary">Terms</Link>,{' '}
+                                    <Link to={ROUTES.PRIVACY} className="underline hover:text-text-primary">Privacy Policy</Link>, and{' '}
+                                    <Link to={ROUTES.COOKIES} className="underline hover:text-text-primary">Cookie Policy</Link>.
                                 </p>
                             )}
 
@@ -419,7 +422,15 @@ export default function LoginPage() {
 
                 <footer className="login-footer">
                     <span>© 2026 Vectr</span>
-                    <span>Privacy · Terms · Help</span>
+                    <span className="flex items-center gap-2">
+                        <Link to={ROUTES.PRIVACY} className="hover:text-text-primary">Privacy</Link>
+                        <span>·</span>
+                        <Link to={ROUTES.TERMS} className="hover:text-text-primary">Terms</Link>
+                        <span>·</span>
+                        <Link to={ROUTES.COOKIES} className="hover:text-text-primary">Cookies</Link>
+                        <span>·</span>
+                        <Link to={ROUTES.REFUNDS} className="hover:text-text-primary">Refunds</Link>
+                    </span>
                 </footer>
             </div>
 

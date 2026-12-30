@@ -51,6 +51,15 @@ export default function ContributePage() {
     // Curated matches mode
     const [matches, setMatches] = useState([]);
     const [loadingMatches, setLoadingMatches] = useState(false);
+    const [sponsoredRepos, setSponsoredRepos] = useState([]);
+
+    useEffect(() => {
+        let mounted = true;
+        repoAPI.getSponsored()
+            .then((rows) => { if (mounted && Array.isArray(rows)) setSponsoredRepos(rows.slice(0, 2)); })
+            .catch(() => { /* silently omit when none/unavailable */ });
+        return () => { mounted = false; };
+    }, []);
 
     // Org/repo browser mode (preserved for ?repo= deep-links and org exploration)
     const [orgs, setOrgs] = useState([]);
@@ -298,6 +307,30 @@ export default function ContributePage() {
                     </svg>
                 </button>
             </form>
+
+            {/* ── Sponsored Repository Slots (B2B, clearly labeled) ── */}
+            {viewMode === 'matches' && sponsoredRepos.length > 0 && (
+                <section className="mt-7 grid grid-cols-1 md:grid-cols-2 gap-4" aria-label="Sponsored repositories">
+                    {sponsoredRepos.map((slot) => (
+                        <div key={slot.id} className="v-card p-5 flex items-center justify-between gap-4 border-[#354c70]">
+                            <div className="min-w-0">
+                                <span className="inline-block font-mono text-[10px] uppercase tracking-[0.08em] px-2 py-0.5 rounded bg-accent-blue/10 border border-accent-blue/30 text-accent-blue">
+                                    Sponsored
+                                </span>
+                                <h3 className="mt-2 font-mono text-sm font-semibold text-text-primary truncate">{slot.repo_name}</h3>
+                                {slot.tagline && <p className="text-xs text-text-secondary mt-1 line-clamp-1">{slot.tagline}</p>}
+                            </div>
+                            <button
+                                type="button"
+                                className="v-btn-secondary v-btn-sm shrink-0"
+                                onClick={() => navigate(`${ROUTES.CONTRIBUTE}?repo=${encodeURIComponent(slot.repo_name)}`)}
+                            >
+                                View issues ↗
+                            </button>
+                        </div>
+                    ))}
+                </section>
+            )}
 
             {/* ── View switcher ── */}
             <div className="mt-8 flex flex-wrap items-center justify-between gap-4 pb-4">

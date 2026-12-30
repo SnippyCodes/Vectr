@@ -11,9 +11,8 @@
     top: 0;
     z-index: 40;
     height: 74px;
-    background: rgba(18, 23, 31, 0.92);
-    backdrop-filter: blur(10px);
-    border-bottom: 1px solid #202835;
+    background: #12171f;
+    border-bottom: 1px solid #232b38;
 }
 
 .landing-header-inner {
@@ -41,7 +40,7 @@
     width: 100%;
     transform-origin: left center;
     transform: scaleX(var(--scroll-progress, 0));
-    background: linear-gradient(90deg, #579dff 0%, #4bce97 100%);
+    background: #579dff;
     will-change: transform;
 }
 
@@ -52,16 +51,21 @@
     padding-right: clamp(20px, 4vw, 48px);
 }
 
-/* ── Crisp Scroll Reveal ── */
+/* ── Crisp Scroll Reveal ──
+   Elements stay visible by default; the hidden start state only applies once
+   JS marks the root with `.js-reveal`, so content can never get stuck hidden. */
 .reveal {
-    opacity: 0;
-    transform: translate3d(0, 22px, 0);
     transition: opacity 0.6s cubic-bezier(0.16, 1, 0.3, 1),
                 transform 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.landing-root.js-reveal .reveal {
+    opacity: 0;
+    transform: translate3d(0, 22px, 0);
     will-change: opacity, transform;
 }
 
-.reveal.is-visible {
+.landing-root.js-reveal .reveal.is-visible {
     opacity: 1;
     transform: translate3d(0, 0, 0);
 }
@@ -191,7 +195,7 @@
     height: 100%;
     transform-origin: top center;
     transform: scaleY(var(--story-progress, 0.15));
-    background: linear-gradient(180deg, #579dff 0%, #4bce97 100%);
+    background: #579dff;
     transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
@@ -257,10 +261,15 @@
 .story-stage-wrap {
     position: sticky;
     top: 122px;
+    align-self: start;
 }
 
+/* Panels share one grid cell so the stage grows to fit the tallest panel
+   instead of clipping copy at narrow widths or on mobile. */
 .story-stage {
     position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
     min-height: 410px;
     background: #0e1218;
     border: 1px solid #222c3c;
@@ -269,22 +278,25 @@
 }
 
 .story-panel {
-    position: absolute;
-    inset: 0;
+    grid-area: 1 / 1;
+    min-width: 0;
     padding: 28px;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
     gap: 18px;
     opacity: 0;
-    transform: translate3d(0, 20px, 0) scale(0.985);
+    visibility: hidden;
+    transform: translate3d(0, 16px, 0) scale(0.985);
     pointer-events: none;
     transition: opacity 0.42s cubic-bezier(0.16, 1, 0.3, 1),
-                transform 0.42s cubic-bezier(0.16, 1, 0.3, 1);
+                transform 0.42s cubic-bezier(0.16, 1, 0.3, 1),
+                visibility 0.42s;
 }
 
 .story-panel.is-active {
     opacity: 1;
+    visibility: visible;
     transform: translate3d(0, 0, 0) scale(1);
     pointer-events: auto;
 }

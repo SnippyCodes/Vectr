@@ -64,28 +64,6 @@ const DEFAULT_PROVIDERS = {
         keyFormatPrefix: 'AIza',
         docsUrl: 'https://aistudio.google.com/app/apikey',
     },
-    nova: {
-        id: 'nova',
-        name: 'Amazon Nova (Bedrock)',
-        tagline: 'AWS enterprise intelligence',
-        category: 'frontier',
-        isFreeTier: false,
-        freeTierNote: 'Configured on backend via IAM or AWS Bedrock credentials.',
-        models: [
-            { id: 'amazon.nova-lite-v1:0', name: 'Amazon Nova Lite', isFree: false, tag: 'Fast & Cost-Effective' },
-            { id: 'amazon.nova-pro-v1:0', name: 'Amazon Nova Pro', isFree: false, tag: 'Multimodal Complex' },
-            { id: 'amazon.nova-micro-v1:0', name: 'Amazon Nova Micro', isFree: false, tag: 'Text Only' },
-        ],
-        currentModel: 'amazon.nova-lite-v1:0',
-        allowCustomModel: false,
-        customModel: '',
-        apiKey: '',
-        awsAccessKey: '',
-        awsSecretKey: '',
-        awsRegion: 'us-east-1',
-        keyFormatPrefix: 'AKIA',
-        docsUrl: 'https://aws.amazon.com/bedrock/nova/',
-    },
     openai: {
         id: 'openai',
         name: 'OpenAI',
@@ -126,7 +104,7 @@ function ProviderSession({ children }) {
                 [providerId]: {
                     ...prev[providerId],
                     ...keyUpdates,
-                    isConfigured: Boolean(keyUpdates.apiKey || keyUpdates.awsSecretKey),
+                    isConfigured: Boolean(keyUpdates.apiKey),
                 },
             };
         });
@@ -177,7 +155,7 @@ function ProviderSession({ children }) {
                 updateProviderKey,
                 setModelForProvider,
                 setCustomModelForProvider,
-                isConfigured: (id) => Boolean(providers[id]?.apiKey || providers[id]?.awsSecretKey),
+                isConfigured: (id) => Boolean(providers[id]?.apiKey),
             }}
         >
             {children}

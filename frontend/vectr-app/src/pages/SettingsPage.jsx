@@ -1,7 +1,7 @@
-import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useState, useEffect } from 'react';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { authAPI } from '../services/api';
+import { authAPI, billingAPI } from '../services/api';
 import { useToast } from '../components/Toast';
 import { EXPERIENCE_LEVELS, PAT_SCOPES, PAT_TUTORIAL_STEPS, ROUTES } from '../constants';
 import LLMKeyVaultSection from '../components/LLMKeyVaultSection';
@@ -10,12 +10,36 @@ import { isValidRepoSlug, trackEvent } from '../lib/analytics';
 export default function SettingsPage() {
     const { user, updateUser, logout } = useAuth();
     const navigate = useNavigate();
+    const location = useLocation();
     const { showToast } = useToast();
 
     const [updatingExp, setUpdatingExp] = useState(false);
     const [copiedScope, setCopiedScope] = useState('');
     const [selectedImage, setSelectedImage] = useState(null);
     const [badgeRepo, setBadgeRepo] = useState('owner/repo');
+    const [billing, setBilling] = useState(null);
+
+    const billingSuccess = new URLSearchParams(location.search).get('billing') === 'success';
+
+    useEffect(() => {
+        let active = true;
+        let attempts = 0;
+        let timer = null;
+        const load = () => {
+            billingAPI.me()
+                .then((data) => {
+                    if (!active) return;
+                    setBilling(data);
+                    attempts += 1;
+                    if (billingSuccess && data.tier !== 'pro' && attempts < 5) {
+                        timer = setTimeout(load, 2000);
+                    }
+                })
+                .catch(() => { /* billing optional */ });
+        };
+        load();
+        return () => { active = false; if (timer) clearTimeout(timer); };
+    }, [billingSuccess]);
 
     const handleExperienceChange = async (e) => {
         const newLevel = e.target.value;
@@ -62,6 +86,58 @@ export default function SettingsPage() {
             </div>
 
             <LLMKeyVaultSection />
+
+            {/* Plan & Billing Card (Razorpay) */}
+            <div className="v-card p-6 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#232b38] pb-3">
+                    <div>
+                        <h2 className="text-sm font-semibold text-white">Plan & Billing</h2>
+                        <p className="text-xs text-text-muted mt-0.5">
+                            BYOK stays free forever. Vectr Pro adds managed Nova credits with zero API key setup.
+                        </p>
+                    </div>
+                    <span className={`font-mono text-xs px-2.5 py-1 rounded-md border ${
+                        billing?.tier === 'pro'
+                            ? 'bg-accent-emerald/10 border-accent-emerald/30 text-accent-emerald'
+                            : 'bg-bg-well border-[#283244] text-text-secondary'
+                    }`}>
+                        {billing?.tier === 'pro' ? 'Vectr Pro' : 'Community Free'}
+                    </span>
+                </div>
+
+                {billingSuccess && billing?.tier !== 'pro' && (
+                    <div className="p-3 rounded-lg bg-accent-blue/10 border border-accent-blue/30 text-xs text-accent-blue">
+                        Confirming payment with Razorpay... this usually takes a few seconds.
+                    </div>
+                )}
+
+                {billing?.tier === 'pro' && (
+                    <div className="space-y-1.5">
+                        <div className="flex items-center justify-between text-xs font-mono text-text-secondary">
+                            <span>Managed AI runs this month</span>
+                            <span>{billing.quota_used} / {billing.quota_limit}</span>
+                        </div>
+                        <div className="w-full h-1.5 rounded-full bg-bg-canvas overflow-hidden">
+                            <div
+                                className="h-full bg-[#579dff] rounded-full transition-all"
+                                style={{ width: `${Math.min(100, (billing.quota_used / Math.max(1, billing.quota_limit)) * 100)}%` }}
+                            />
+                        </div>
+                        {billing.current_period_end && (
+                            <p className="text-[11px] font-mono text-text-muted">
+                                {billing.cancel_at_period_end ? 'Cancels on ' : 'Active through '}
+                                {new Date(billing.current_period_end).toLocaleDateString()}
+                            </p>
+                        )}
+                    </div>
+                )}
+
+                <div className="flex flex-wrap items-center gap-3">
+                    <Link to={ROUTES.PRICING} className="v-btn-primary v-btn-sm">
+                        {billing?.tier === 'pro' ? 'Extend pass or sponsor' : 'Upgrade to Pro'}
+                    </Link>
+                </div>
+            </div>
 
             {/* Account Details Card */}
             <div className="cockpit-panel p-6 space-y-6">

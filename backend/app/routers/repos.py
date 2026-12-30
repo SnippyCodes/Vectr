@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy.orm import Session
@@ -70,6 +71,33 @@ def compute_issue_opportunity(labels: List[str], body: str):
         return "Intermediate", "Moderate (80%)"
     difficulty = "Intermediate" if len(body or "") < 1200 else "Advanced"
     return difficulty, "Moderate (72%)"
+
+
+@routes.get("/sponsored", response_model=List[schemas.SponsoredRepoItem])
+def list_sponsored_repos(db: Session = Depends(get_db)):
+    """Public list of active, unexpired, unhidden sponsored repository slots (max 3)."""
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    rows = (
+        db.query(models.SponsoredRepoSlot)
+        .filter(
+            models.SponsoredRepoSlot.status == "active",
+            models.SponsoredRepoSlot.expires_at > now,
+            models.SponsoredRepoSlot.is_hidden.is_(False),
+        )
+        .order_by(models.SponsoredRepoSlot.id.desc())
+        .limit(3)
+        .all()
+    )
+    return [
+        schemas.SponsoredRepoItem(
+            id=r.id,
+            repo_name=r.repo_name,
+            tagline=r.tagline,
+            expires_at=r.expires_at.isoformat(),
+            is_hidden=False,
+        )
+        for r in rows
+    ]
 
 
 @routes.get("/{org_name}", response_model=schemas.RepoListResponse)

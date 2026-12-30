@@ -13,7 +13,7 @@ from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from app.limiter import limiter
 
-from app.routers import auth, dashboard, PAT_auth, contribution_flow, repos, ask_nova, progress, public_explore, admin_growth
+from app.routers import auth, dashboard, PAT_auth, contribution_flow, repos, ask_nova, progress, public_explore, admin_growth, billing
 #TO import Local Modules 
 import models
 
@@ -80,11 +80,12 @@ app.include_router(ask_nova.routes)
 app.include_router(progress.routes)
 app.include_router(public_explore.routes)
 app.include_router(admin_growth.routes)
+app.include_router(billing.routes)
 
 # API ROUTES
 @app.get('/')
 def read_root():
-    return {'Hello': 'Amazon Nova'}
+    return {'status': 'ok', 'service': 'Vectr API'}
 
 @app.get('/health')
 def health_check():

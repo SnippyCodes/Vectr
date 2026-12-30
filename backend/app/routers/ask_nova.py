@@ -12,6 +12,7 @@ import httpx
 import app.schemas as schemas
 import models
 from app.limiter import limiter
+from app.routers.billing import billing_enabled, consume_managed_quota, refund_managed_quota
 from app.services.nova_agent import run_agent
 from app.services.ai_service import AIError, call_ai_engine
 from app.utils.encryption import decrypt_pat
@@ -35,17 +36,11 @@ def get_ai_headers(
     x_ai_provider: Optional[str] = Header(default=None),
     x_ai_key: Optional[str] = Header(default=None),
     x_ai_model: Optional[str] = Header(default=None),
-    x_aws_access_key: Optional[str] = Header(default=None),
-    x_aws_secret_key: Optional[str] = Header(default=None),
-    x_aws_region: Optional[str] = Header(default=None),
 ) -> dict:
     return {
         "provider": x_ai_provider,
         "api_key": x_ai_key,
         "model": x_ai_model,
-        "aws_access_key": x_aws_access_key,
-        "aws_secret_key": x_aws_secret_key,
-        "aws_region": x_aws_region,
     }
 
 
@@ -89,11 +84,27 @@ async def ask_nova(
             models.ContributionProgress.repo_name == repo,
             models.ContributionProgress.issue_number == payload.active_issue_number,
         ).first()
+    has_byok = bool((ai_creds.get("api_key") or "").strip())
+    consumed_managed_credit = False
+    if billing_enabled() and not has_byok:
+        allowed, err_code = consume_managed_quota(db, current_user.email)
+        if not allowed:
+            db.close()
+            status = 402 if err_code == "plan_required" else 429
+            raise HTTPException(status_code=status, detail={"ai_error": err_code})
+        consumed_managed_credit = True
+
     # Release the pooled connection before waiting for inference.
     db.close()
     try:
         return await run_agent(payload, repo, progress, cached[0] if cached else None, ai_creds)
     except AIError as exc:
+        if consumed_managed_credit:
+            refund_db = SessionLocal()
+            try:
+                refund_managed_quota(refund_db, current_user.email)
+            finally:
+                refund_db.close()
         code = str(exc)
         status = {"busy": 503, "timeout": 504, "invalid_request": 400}.get(code, 502)
         raise HTTPException(status_code=status, detail={"ai_error": code}) from exc
