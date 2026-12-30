@@ -146,18 +146,16 @@ def _is_pro_active(sub: Optional[models.BillingSubscription]) -> bool:
     return True
 
 
-def _verify_payment_hmac(order_id: str, payment_id: str, signature: str, key_secret: str) -> bool:
-    expected = hmac.new(
-        key_secret.encode("utf-8"),
-        f"{order_id}|{payment_id}".encode("utf-8"),
-        hashlib.sha256,
-    ).hexdigest()
+def _verify_hmac(payload: bytes, signature: str, secret: str) -> bool:
+    expected = hmac.new(secret.encode("utf-8"), payload, hashlib.sha256).hexdigest()
     return hmac.compare_digest(expected, signature)
 
 
-def _verify_webhook_hmac(raw_body: bytes, signature: str, webhook_secret: str) -> bool:
-    expected = hmac.new(webhook_secret.encode("utf-8"), raw_body, hashlib.sha256).hexdigest()
-    return hmac.compare_digest(expected, signature)
+def _finish_event(db: Session, event_id: str, outcome: str) -> None:
+    row = db.get(models.PaymentEvent, event_id)
+    if row:
+        row.outcome = outcome
+    db.commit()
 
 
 def _create_razorpay_order(key_id: str, key_secret: str, amount: int, currency: str, receipt: str, notes: dict) -> dict:
@@ -192,6 +190,27 @@ def _fetch_razorpay_order(key_id: str, key_secret: str, order_id: str) -> dict:
         raise HTTPException(status_code=502, detail="Payment provider unavailable. Please retry.") from exc
 
 
+def _build_razorpay_order(
+    user: models.User,
+    plan_key: str,
+    receipt_prefix: str,
+    notes: dict,
+) -> schemas.RazorpayOrderResponse:
+    spec = PLANS[plan_key]
+    key_id, key_secret = _razorpay_creds()
+    receipt = f"{receipt_prefix}_{_mask_email(user.email)}_{int(datetime.now(timezone.utc).timestamp())}"
+    order = _create_razorpay_order(key_id, key_secret, spec["amount_minor"], spec["currency"], receipt, notes)
+    return schemas.RazorpayOrderResponse(
+        key_id=key_id,
+        order_id=order["id"],
+        amount=int(order["amount"]),
+        currency=order["currency"],
+        plan_key=plan_key,
+        label=spec["label"],
+        prefill_email=user.email,
+    )
+
+
 def _activate_paid_order(
     db: Session,
     *,
@@ -217,20 +236,14 @@ def _activate_paid_order(
     spec = PLANS.get(plan_key)
     user = db.query(models.User).filter(func.lower(models.User.email) == user_email.lower()).first()
     if not spec or not user:
-        row = db.get(models.PaymentEvent, event_id)
-        if row:
-            row.outcome = "ignored"
-        db.commit()
+        _finish_event(db, event_id, "ignored")
         return "ignored", None
 
     if plan_key == "sponsor_30d_usd":
         try:
             safe_repo = validate_repo_name(notes.get("repo_name", ""))
         except ValueError:
-            row = db.get(models.PaymentEvent, event_id)
-            if row:
-                row.outcome = "ignored"
-            db.commit()
+            _finish_event(db, event_id, "ignored")
             return "ignored", None
         slot = db.query(models.SponsoredRepoSlot).filter_by(provider_ref_id=payment_ref).first()
         exp = _utc_now() + timedelta(days=spec["duration_days"])
@@ -244,10 +257,7 @@ def _activate_paid_order(
                 expires_at=exp,
                 last_event_created=event_created,
             ))
-        row = db.get(models.PaymentEvent, event_id)
-        if row:
-            row.outcome = "applied"
-        db.commit()
+        _finish_event(db, event_id, "applied")
         sub = db.query(models.BillingSubscription).filter_by(user_email=user.email).first()
         return "applied", sub
 
@@ -258,10 +268,7 @@ def _activate_paid_order(
 
     if plan_key not in ("supporter_inr", "supporter_usd"):
         if event_created and event_created < (sub.last_event_created or 0):
-            row = db.get(models.PaymentEvent, event_id)
-            if row:
-                row.outcome = "stale"
-            db.commit()
+            _finish_event(db, event_id, "stale")
             return "stale", sub
         base_end = sub.current_period_end if (sub.current_period_end and sub.current_period_end > _utc_now()) else _utc_now()
         sub.plan_key = plan_key
@@ -272,10 +279,7 @@ def _activate_paid_order(
         if event_created:
             sub.last_event_created = event_created
 
-    row = db.get(models.PaymentEvent, event_id)
-    if row:
-        row.outcome = "applied"
-    db.commit()
+    _finish_event(db, event_id, "applied")
     db.refresh(sub)
     return "applied", sub
 
@@ -425,27 +429,13 @@ def create_order(
         raise HTTPException(status_code=503, detail="Billing is not enabled yet.")
     if payload.plan_key == "sponsor_30d_usd":
         raise HTTPException(status_code=400, detail="Use /billing/sponsored-order for sponsored repositories.")
-    spec = PLANS.get(payload.plan_key)
-    if not spec:
+    if payload.plan_key not in PLANS:
         raise HTTPException(status_code=400, detail="Selected plan is unavailable.")
-    key_id, key_secret = _razorpay_creds()
-    receipt = f"v_{_mask_email(current_user.email)}_{int(datetime.now(timezone.utc).timestamp())}"
-    order = _create_razorpay_order(
-        key_id,
-        key_secret,
-        spec["amount_minor"],
-        spec["currency"],
-        receipt,
+    return _build_razorpay_order(
+        current_user,
+        payload.plan_key,
+        "v",
         {"user_email": current_user.email, "plan_key": payload.plan_key},
-    )
-    return schemas.RazorpayOrderResponse(
-        key_id=key_id,
-        order_id=order["id"],
-        amount=int(order["amount"]),
-        currency=order["currency"],
-        plan_key=payload.plan_key,
-        label=spec["label"],
-        prefill_email=current_user.email,
     )
 
 
@@ -462,30 +452,16 @@ def create_sponsored_order(
         safe_repo = validate_repo_name(payload.repo_name)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
-    spec = PLANS["sponsor_30d_usd"]
-    key_id, key_secret = _razorpay_creds()
-    receipt = f"sp_{_mask_email(current_user.email)}_{int(datetime.now(timezone.utc).timestamp())}"
-    order = _create_razorpay_order(
-        key_id,
-        key_secret,
-        spec["amount_minor"],
-        spec["currency"],
-        receipt,
+    return _build_razorpay_order(
+        current_user,
+        "sponsor_30d_usd",
+        "sp",
         {
             "user_email": current_user.email,
             "plan_key": "sponsor_30d_usd",
             "repo_name": safe_repo,
             "tagline": (payload.tagline or "").strip()[:160],
         },
-    )
-    return schemas.RazorpayOrderResponse(
-        key_id=key_id,
-        order_id=order["id"],
-        amount=int(order["amount"]),
-        currency=order["currency"],
-        plan_key="sponsor_30d_usd",
-        label=spec["label"],
-        prefill_email=current_user.email,
     )
 
 
@@ -500,9 +476,8 @@ def verify_payment(
     if not billing_enabled():
         raise HTTPException(status_code=503, detail="Billing is not enabled yet.")
     key_id, key_secret = _razorpay_creds()
-    if not _verify_payment_hmac(
-        payload.razorpay_order_id,
-        payload.razorpay_payment_id,
+    if not _verify_hmac(
+        f"{payload.razorpay_order_id}|{payload.razorpay_payment_id}".encode("utf-8"),
         payload.razorpay_signature,
         key_secret,
     ):
@@ -549,7 +524,7 @@ async def razorpay_webhook(request: Request, db: Session = Depends(get_db)):
         raise HTTPException(status_code=400, detail="Missing X-Razorpay-Signature header.")
 
     raw_body = await request.body()
-    if not _verify_webhook_hmac(raw_body, sig_header, webhook_secret):
+    if not _verify_hmac(raw_body, sig_header, webhook_secret):
         logger.warning("razorpay_webhook_invalid_sig ip=%s", request.client.host if request.client else "unknown")
         raise HTTPException(status_code=400, detail="Invalid Razorpay signature.")
 

@@ -1,5 +1,3 @@
-import { STORAGE_KEYS } from '../constants';
-
 export let sessionToken = null;
 export let activeProvider = null;
 
@@ -15,7 +13,7 @@ export function clearLegacyCredentials() {
     for (const storageName of ['localStorage', 'sessionStorage']) {
         try {
             const storage = window[storageName];
-            for (const key of [STORAGE_KEYS.USER, 'vectr_llm_provider_config_v1', 'vectr_llm_provider_config_v2']) {
+            for (const key of ['vectr_user', 'vectr_llm_provider_config_v1', 'vectr_llm_provider_config_v2']) {
                 storage.removeItem(key);
             }
         } catch {

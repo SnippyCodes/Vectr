@@ -26,22 +26,6 @@ export default function Skeleton({ variant = 'text', width, height, className = 
     );
 }
 
-/** Pre-built skeleton for dashboard cards */
-export function CardSkeleton({ rows = 3 }) {
-    return (
-        <div className="glass-card p-5 space-y-4">
-            <Skeleton variant="title" />
-            {Array.from({ length: rows }).map((_, i) => (
-                <div key={i} className="space-y-2 p-3 rounded-lg" style={{ background: 'rgba(19,29,47,0.4)' }}>
-                    <Skeleton width="40%" />
-                    <Skeleton width="90%" />
-                    <Skeleton width="30%" height={20} />
-                </div>
-            ))}
-        </div>
-    );
-}
-
 /** Pre-built skeleton for the 3-column layout */
 export function ListSkeleton({ rows = 5 }) {
     return (

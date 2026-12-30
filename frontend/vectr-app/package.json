@@ -13,7 +13,6 @@
     "@react-bits": "https://reactbits.dev/r/{name}.json"
   },
   "dependencies": {
-    "@vercel/analytics": "^2.0.1",
     "firebase": "^12.10.0",
     "posthog-js": "^1.457.14",
     "react": "^19.2.0",

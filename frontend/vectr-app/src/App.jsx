@@ -1,6 +1,5 @@
 import { useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
-import { Analytics } from '@vercel/analytics/react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { LLMProvider } from './context/LLMProviderContext';
 import { ToastProvider } from './components/Toast';
@@ -108,7 +107,6 @@ export default function App() {
             </LLMProvider>
           </ToastProvider>
         </AuthProvider>
-        <Analytics />
       </BrowserRouter>
     </ErrorBoundary>
   );

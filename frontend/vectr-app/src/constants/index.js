@@ -80,8 +80,3 @@ export const PAT_TUTORIAL_STEPS = [
         badge: 'Format: ghp_...',
     },
 ];
-
-// ─── Local Storage Keys ─────────────────────────────────────────────
-export const STORAGE_KEYS = {
-    USER: 'vectr_user',
-};
