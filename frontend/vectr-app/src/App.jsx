@@ -45,8 +45,13 @@ function HomeGate() {
 
 function LoginGate() {
   const { user } = useAuth();
+  const location = useLocation();
   if (!user) return <LoginPage />;
+  const next = new URLSearchParams(location.search).get('next');
+  const safeNext = next && next.startsWith('/') && !next.startsWith('//') ? next : null;
+  if (safeNext === ROUTES.PRICING) return <Navigate to={ROUTES.PRICING} replace />;
   if (!user.hasPat) return <Navigate to={ROUTES.PAT} replace />;
+  if (safeNext) return <Navigate to={safeNext} replace />;
   const repo = peekPendingRepoRedirect();
   return <Navigate to={repo ? `${ROUTES.CONTRIBUTE}?repo=${encodeURIComponent(repo)}` : ROUTES.DASHBOARD} replace />;
 }

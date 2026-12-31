@@ -117,7 +117,7 @@ export default function PricingPage() {
 
     const startCheckout = async (planKey) => {
         if (!isAuthenticated) {
-            navigate(`${ROUTES.LOGIN}?mode=signup`);
+            navigate(`${ROUTES.LOGIN}?mode=signup&next=${encodeURIComponent(ROUTES.PRICING)}`);
             return;
         }
         setBusyKey(planKey);
@@ -133,7 +133,7 @@ export default function PricingPage() {
     const startSponsorCheckout = async (e) => {
         e.preventDefault();
         if (!isAuthenticated) {
-            navigate(`${ROUTES.LOGIN}?mode=signup`);
+            navigate(`${ROUTES.LOGIN}?mode=signup&next=${encodeURIComponent(ROUTES.PRICING)}`);
             return;
         }
         if (!isValidRepoSlug(sponsorRepo.trim())) {
@@ -158,7 +158,7 @@ export default function PricingPage() {
                         <img src="/figma/vectr-mark.svg" alt="" width="28" height="28" />
                         <span className="vectr-wordmark-text !text-[18px]">VECTR</span>
                     </Link>
-                    <Link to={isAuthenticated ? ROUTES.DASHBOARD : ROUTES.LOGIN} className="v-btn-secondary v-btn-sm">
+                    <Link to={isAuthenticated ? ROUTES.DASHBOARD : `${ROUTES.LOGIN}?next=${encodeURIComponent(ROUTES.PRICING)}`} className="v-btn-secondary v-btn-sm">
                         {isAuthenticated ? 'Dashboard' : 'Sign in'}
                     </Link>
                 </div>
