@@ -73,7 +73,6 @@ export default function SettingsPage() {
         <div className="min-h-screen bg-bg-canvas text-text-primary">
             <div className="mx-auto max-w-6xl space-y-6 px-5 py-8 md:px-10 md:py-10">
                 <header className="space-y-2">
-                    <p className="v-eyebrow">~/ SETTINGS · KEY VAULT</p>
                     <h1 className="text-[clamp(28px,3.2vw,40px)] font-bold leading-tight tracking-[-0.03em] text-text-primary">
                         Settings <span className="text-accent-blue">&amp; key vault</span>
                     </h1>

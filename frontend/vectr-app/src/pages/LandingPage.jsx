@@ -258,9 +258,6 @@ export default function LandingPage({ initialSection = null }) {
             <section className="landing-wrap landing-hero">
                 <div className="landing-hero-grid">
                     <div>
-                        <p className="v-eyebrow landing-hero-enter">
-                            ~/ VECTR <span className="mx-2 text-[#4c586b]">/</span> OPEN SOURCE MENTOR
-                        </p>
                         <h1 className="landing-hero-title landing-hero-enter landing-hero-enter-2">
                             Your first open source
                             <span>pull request.</span>
@@ -293,7 +290,6 @@ export default function LandingPage({ initialSection = null }) {
             <section id="workflow" className="story-section">
                 <div className="landing-wrap">
                     <div className="mb-12 max-w-2xl reveal" data-reveal>
-                        <p className="v-eyebrow">~/ WORKFLOW</p>
                         <h2 className="mt-3 text-[clamp(30px,3.6vw,46px)] font-bold tracking-[-0.03em] leading-[1.08] text-text-primary">
                             From cold start to merged PR in three steps.
                         </h2>
@@ -354,7 +350,6 @@ export default function LandingPage({ initialSection = null }) {
                     <div className="v-card p-6 md:p-8 space-y-6 reveal" data-reveal>
                         <div className="flex flex-col md:flex-row md:items-end justify-between gap-5">
                             <div>
-                                <p className="v-eyebrow">~/ LIVE EXPLORER</p>
                                 <h2 className="mt-2 text-2xl font-bold tracking-[-0.02em] text-text-primary">Inspect any public repository right now</h2>
                                 <p className="text-sm text-text-secondary mt-1.5">No login required. Preview opportunity score, congestion, and open issues before creating an account.</p>
                             </div>
@@ -432,7 +427,6 @@ export default function LandingPage({ initialSection = null }) {
             <section className="border-t border-[#1e2633] py-20">
                 <div className="landing-wrap grid grid-cols-1 lg:grid-cols-[0.9fr_1.1fr] gap-10 items-center">
                     <div className="reveal" data-reveal>
-                        <p className="v-eyebrow">~/ BUILT FOR REAL REPOS</p>
                         <h2 className="mt-3 text-[clamp(26px,3vw,38px)] font-bold tracking-[-0.03em] leading-[1.12] text-text-primary">
                             Contribute to repositories across the globe.
                         </h2>
@@ -472,7 +466,6 @@ export default function LandingPage({ initialSection = null }) {
                 <div className="landing-wrap">
                     <div className="v-card p-6 md:p-8 flex flex-col lg:flex-row lg:items-center justify-between gap-6 reveal" data-reveal>
                         <div className="space-y-2 max-w-lg">
-                            <p className="v-eyebrow">~/ FOR MAINTAINERS</p>
                             <h2 className="text-xl font-bold text-text-primary">Add an "Open in Vectr" badge to CONTRIBUTING.md</h2>
                             <p className="text-sm text-text-secondary leading-relaxed">Send first-time contributors straight into a guided breakdown of your repository.</p>
                         </div>

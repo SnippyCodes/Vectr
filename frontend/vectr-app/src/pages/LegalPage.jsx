@@ -5,7 +5,7 @@ import { ROUTES } from '../constants';
 const DOCS = {
     [ROUTES.TERMS]: {
         title: 'Terms of Service',
-        eyebrow: '~/ LEGAL · TERMS',
+        eyebrow: '',
         updated: 'December 29, 2026',
         sections: [
             {
@@ -40,7 +40,7 @@ const DOCS = {
     },
     [ROUTES.PRIVACY]: {
         title: 'Privacy Policy',
-        eyebrow: '~/ LEGAL · PRIVACY',
+        eyebrow: '',
         updated: 'December 29, 2026',
         sections: [
             {
@@ -67,7 +67,7 @@ const DOCS = {
     },
     [ROUTES.COOKIES]: {
         title: 'Cookie Policy',
-        eyebrow: '~/ LEGAL · COOKIES',
+        eyebrow: '',
         updated: 'December 29, 2026',
         sections: [
             {
@@ -86,7 +86,7 @@ const DOCS = {
     },
     [ROUTES.REFUNDS]: {
         title: 'Refund & Cancellation Policy',
-        eyebrow: '~/ LEGAL · REFUNDS',
+        eyebrow: '',
         updated: 'December 29, 2026',
         sections: [
             {
@@ -142,7 +142,6 @@ export default function LegalPage() {
 
             <main className="max-w-4xl w-full mx-auto px-5 md:px-10 py-12 flex-1 space-y-8">
                 <div className="space-y-4">
-                    <p className="v-eyebrow">{doc.eyebrow}</p>
                     <h1 className="text-3xl md:text-4xl font-bold tracking-[-0.03em]">{doc.title}</h1>
                     <p className="text-xs font-mono text-text-muted">Last updated: {doc.updated} · vectropensource.me</p>
 

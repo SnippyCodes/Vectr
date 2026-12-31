@@ -167,10 +167,7 @@ export default function DraftPRPage() {
             {/* ── Header ── */}
             <section className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 pb-8 border-b border-[#1f2734]">
                 <div className="min-w-0 flex-1">
-                    <p className="v-eyebrow">
-                        ~/ STUDIO <span className="mx-2 text-[#4c586b]">/</span> {repoName} <span className="mx-2 text-[#4c586b]">/</span> #{issueNumber}
-                    </p>
-                    <h1 className="mt-3 text-[clamp(30px,3.4vw,44px)] font-bold tracking-[-0.03em] leading-[1.1] text-text-primary">
+                    <h1 className="text-[clamp(30px,3.4vw,44px)] font-bold tracking-[-0.03em] leading-[1.1] text-text-primary">
                         Draft pull request
                     </h1>
                     <p className="mt-2.5 text-[15px] text-text-secondary max-w-xl">

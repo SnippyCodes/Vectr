@@ -1,6 +1,5 @@
 import { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { useAuth } from '../context/AuthContext';
 import { dashboardAPI, repoAPI } from '../services/api';
 import { ROUTES, buildIssuePath } from '../constants';
 import { isValidRepoSlug, setPendingRepoRedirect } from '../lib/analytics';
@@ -59,7 +58,6 @@ function statusMeta(status) {
 }
 
 export default function DashboardPage() {
-    const { user } = useAuth();
     const navigate = useNavigate();
     const [dashboard, setDashboard] = useState(null);
     const [loading, setLoading] = useState(true);
@@ -102,7 +100,6 @@ export default function DashboardPage() {
     const contributions = dashboard?.my_contributions || [];
     const pulls = dashboard?.pull_requests || [];
     const rows = filter === 'In progress' ? active : filter === 'Pull requests' ? pulls : (contributions.length ? contributions : active);
-    const handle = dashboard?.user_name || user?.githubUsername || user?.email?.split('@')[0] || 'contributor';
     const totalCount = String(rows.length).padStart(2, '0');
 
     function openRepo(slug) {
@@ -135,9 +132,6 @@ export default function DashboardPage() {
             {/* ── Hero ── */}
             <section className="dash-hero">
                 <div className="dash-hero-copy">
-                    <p className="v-eyebrow">
-                        ~/ DASHBOARD <span className="dash-eyebrow-sep">/</span> @{handle}
-                    </p>
                     <h1 className="dash-hero-title">
                         Find your next
                         <span>open source issue.</span>

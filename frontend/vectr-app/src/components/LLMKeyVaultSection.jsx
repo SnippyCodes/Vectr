@@ -288,7 +288,6 @@ export default function LLMKeyVaultSection() {
         <section className="v-card space-y-6 p-5 sm:p-6">
             <div className="flex flex-col gap-4 border-b border-border-subtle pb-5 sm:flex-row sm:items-start sm:justify-between">
                 <div className="space-y-2">
-                    <p className="v-eyebrow">~/ AI PROVIDERS · BRING YOUR OWN KEY</p>
                     <h2 className="text-xl font-bold tracking-[-0.02em] text-text-primary">
                         AI providers and API keys
                     </h2>

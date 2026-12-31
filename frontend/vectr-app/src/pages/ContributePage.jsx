@@ -227,7 +227,6 @@ export default function ContributePage() {
             {/* ── Header ── */}
             <section className="flex flex-col md:flex-row md:items-center justify-between gap-6 pb-8 border-b border-[#1f2734]">
                 <div>
-                    <p className="v-eyebrow">~/ DISCOVER</p>
                     <h1 className="mt-3 text-[clamp(34px,3.8vw,48px)] font-bold tracking-[-0.03em] leading-[1.08] text-text-primary">
                         Find issues
                     </h1>

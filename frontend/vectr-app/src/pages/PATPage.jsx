@@ -110,7 +110,6 @@ export default function PATPage() {
 
             <main className="z-10 mx-auto flex w-full max-w-5xl flex-1 flex-col gap-8 px-5 py-10 md:px-8">
                 <div className="mx-auto max-w-2xl space-y-3 text-center">
-                    <p className="v-eyebrow">~/ ONBOARDING · GITHUB ACCESS</p>
                     <h1 className="text-3xl font-bold tracking-[-0.03em] text-text-primary md:text-4xl">
                         Connect your GitHub account
                     </h1>

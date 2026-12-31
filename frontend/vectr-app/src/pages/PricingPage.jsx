@@ -167,8 +167,7 @@ export default function PricingPage() {
             <main className="max-w-6xl w-full mx-auto px-5 md:px-10 py-14 flex-1 space-y-12">
                 <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
                     <div className="max-w-2xl">
-                        <p className="v-eyebrow">~/ PRICING · POWERED BY RAZORPAY</p>
-                        <h1 className="mt-3 text-[clamp(34px,4vw,52px)] font-bold tracking-[-0.035em] leading-[1.06]">
+                        <h1 className="text-[clamp(34px,4vw,52px)] font-bold tracking-[-0.035em] leading-[1.06]">
                             Free for the community.
                             <span className="block text-accent-blue">Paid for zero-setup speed.</span>
                         </h1>
@@ -180,9 +179,6 @@ export default function PricingPage() {
                     </div>
 
                     <div className="flex flex-wrap items-center gap-3 shrink-0">
-                        <span className="px-3 py-2 rounded-lg border border-[#263041] bg-bg-shell font-mono text-xs text-text-muted">
-                            {currency === 'INR' ? 'Region: India (INR ₹)' : 'Region: Global (USD $)'}
-                        </span>
                         <button
                             type="button"
                             aria-pressed={yearly}
@@ -272,7 +268,6 @@ export default function PricingPage() {
 
                 <section className="v-card p-7 grid grid-cols-1 lg:grid-cols-[1.05fr_0.95fr] gap-6 items-center">
                     <div className="space-y-2">
-                        <p className="v-eyebrow">~/ FOR MAINTAINERS & DEVTOOLS</p>
                         <h2 className="text-2xl font-bold tracking-[-0.02em]">Sponsor a repository slot — $99 / 30 days</h2>
                         <p className="text-sm text-text-secondary leading-relaxed">
                             Feature your open-source repository at the top of <strong className="text-text-primary">Find issues</strong> (clearly labeled <span className="font-mono text-accent-blue">Sponsored</span>). Two sponsors fund hosting and AI credits for hundreds of free contributors.
