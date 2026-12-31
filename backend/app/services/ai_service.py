@@ -33,23 +33,15 @@ def _validate_provider_key(active_provider: str, api_key: Optional[str]) -> None
         raise AIError("invalid_key")
 
 
-def _pretty_model_name(model_id: str) -> str:
-    label = model_id.split("/")[-1].replace(":free", "")
-    return label.replace("-", " ").title().replace("Gpt ", "GPT-").replace("Llm", "LLM")
-
-
 def list_available_models(provider: Optional[str], api_key: Optional[str]) -> List[Dict]:
     """Fetch live chat-capable model IDs directly from the selected provider."""
     active_provider = (provider or os.getenv("AI_PROVIDER", "groq")).lower().strip()
     if active_provider not in _MODELS_URLS:
         raise AIError("invalid_request")
     key = (api_key or "").strip()
-    _validate_provider_key(active_provider, key)
-    if not key:
-        env_var = f"{active_provider.upper()}_API_KEY"
-        key = os.getenv(env_var, "").strip()
     if not key:
         raise AIError("missing_key")
+    _validate_provider_key(active_provider, key)
 
     headers = {"Authorization": f"Bearer {key}"}
     if active_provider == "openrouter":
@@ -96,12 +88,12 @@ def list_available_models(provider: Optional[str], api_key: Optional[str]) -> Li
             pr = item["pricing"]
             if str(pr.get("prompt", "1")) in ("0", "0.0") and str(pr.get("completion", "1")) in ("0", "0.0"):
                 is_free = True
-        name = str(item.get("name") or "").strip() or _pretty_model_name(mid)
+        name = str(item.get("name") or "").strip() or mid.split("/")[-1].replace(":free", "")
         if active_provider == "openrouter":
             name = name.replace(" (free)", "").strip()
         models.append({"id": mid, "name": name[:64], "isFree": is_free, "tag": "Live"})
 
-    preferred = (
+    preferred = {
         "llama-3.3-70b-versatile",
         "llama-3.1-8b-instant",
         "meta-llama/llama-4-scout-17b-16e-instruct",
@@ -110,14 +102,8 @@ def list_available_models(provider: Optional[str], api_key: Optional[str]) -> Li
         "gemini-2.0-flash",
         "gpt-4o-mini",
         "gpt-4o",
-    )
-
-    def _sort_key(entry: Dict):
-        eid = entry["id"]
-        pref_idx = preferred.index(eid) if eid in preferred else len(preferred)
-        return (0 if entry["isFree"] else 1, pref_idx, eid.lower())
-
-    models.sort(key=_sort_key)
+    }
+    models.sort(key=lambda m: (not m["isFree"], m["id"] not in preferred, m["id"].lower()))
     return models[:40]
 
 
