@@ -164,11 +164,19 @@ def call_ai_engine(
             if not m or m in seen:
                 continue
             seen.append(m)
+            payload = {
+                "model": m,
+                "messages": formatted_messages,
+                "temperature": temperature,
+                "max_tokens": max_tokens,
+            }
+            if active_provider in {"groq", "openrouter", "openai"}:
+                payload["frequency_penalty"] = 0.35
             try:
                 res = httpx.post(
                     url,
                     headers=headers,
-                    json={"model": m, "messages": formatted_messages, "temperature": temperature, "max_tokens": max_tokens},
+                    json=payload,
                     timeout=httpx.Timeout(20, connect=5),
                 )
                 if res.status_code == 200:
