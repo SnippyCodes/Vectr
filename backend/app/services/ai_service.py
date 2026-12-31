@@ -8,6 +8,119 @@ class AIError(Exception):
     """Only stable error codes may cross the provider boundary."""
 
 
+_PROVIDER_PREFIXES = {"groq": "gsk_", "openrouter": "sk-or-", "openai": "sk-", "gemini": "AIza"}
+_MODELS_URLS = {
+    "groq": "https://api.groq.com/openai/v1/models",
+    "openrouter": "https://openrouter.ai/api/v1/models",
+    "gemini": "https://generativelanguage.googleapis.com/v1beta/openai/models",
+    "openai": "https://api.openai.com/v1/models",
+}
+_NON_CHAT_TOKENS = (
+    "whisper", "tts", "audio", "realtime", "transcribe", "embedding",
+    "moderation", "dall-e", "sora", "imagen", "veo", "aqa", "guard",
+    "playai", "orpheus", "safeguard", "distil-whisper",
+)
+
+
+def _validate_provider_key(active_provider: str, api_key: Optional[str]) -> None:
+    if api_key and (
+        active_provider not in _PROVIDER_PREFIXES
+        or not api_key.startswith(_PROVIDER_PREFIXES[active_provider])
+        or (active_provider == "openai" and api_key.startswith("sk-or-"))
+        or not api_key.isascii()
+        or any(c.isspace() for c in api_key)
+    ):
+        raise AIError("invalid_key")
+
+
+def _pretty_model_name(model_id: str) -> str:
+    label = model_id.split("/")[-1].replace(":free", "")
+    return label.replace("-", " ").title().replace("Gpt ", "GPT-").replace("Llm", "LLM")
+
+
+def list_available_models(provider: Optional[str], api_key: Optional[str]) -> List[Dict]:
+    """Fetch live chat-capable model IDs directly from the selected provider."""
+    active_provider = (provider or os.getenv("AI_PROVIDER", "groq")).lower().strip()
+    if active_provider not in _MODELS_URLS:
+        raise AIError("invalid_request")
+    key = (api_key or "").strip()
+    _validate_provider_key(active_provider, key)
+    if not key:
+        env_var = f"{active_provider.upper()}_API_KEY"
+        key = os.getenv(env_var, "").strip()
+    if not key:
+        raise AIError("missing_key")
+
+    headers = {"Authorization": f"Bearer {key}"}
+    if active_provider == "openrouter":
+        headers.update({"HTTP-Referer": "https://vectropensource.me", "X-Title": "Vectr AI Mentor"})
+
+    try:
+        res = httpx.get(_MODELS_URLS[active_provider], headers=headers, timeout=httpx.Timeout(8.0, connect=4.0))
+    except httpx.TimeoutException as exc:
+        raise AIError("timeout") from exc
+    except httpx.HTTPError as exc:
+        raise AIError("provider_error") from exc
+
+    if res.status_code != 200:
+        raise AIError({
+            401: "invalid_key",
+            403: "access_denied",
+            429: "rate_limited",
+        }.get(res.status_code, "provider_error"))
+
+    try:
+        raw_items = res.json().get("data") or []
+    except (ValueError, AttributeError) as exc:
+        raise AIError("provider_error") from exc
+
+    models: List[Dict] = []
+    seen = set()
+    for item in raw_items:
+        if not isinstance(item, dict):
+            continue
+        raw_id = str(item.get("id") or "").strip()
+        if not raw_id:
+            continue
+        mid = raw_id.removeprefix("models/") if active_provider == "gemini" else raw_id
+        lower = mid.lower()
+        if mid in seen or any(tok in lower for tok in _NON_CHAT_TOKENS):
+            continue
+        if active_provider == "openai" and not lower.startswith(("gpt-", "o1", "o3", "o4")):
+            continue
+        if active_provider == "groq" and item.get("active") is False:
+            continue
+        seen.add(mid)
+        is_free = active_provider in {"groq", "gemini"} or lower.endswith(":free")
+        if active_provider == "openrouter" and isinstance(item.get("pricing"), dict):
+            pr = item["pricing"]
+            if str(pr.get("prompt", "1")) in ("0", "0.0") and str(pr.get("completion", "1")) in ("0", "0.0"):
+                is_free = True
+        name = str(item.get("name") or "").strip() or _pretty_model_name(mid)
+        if active_provider == "openrouter":
+            name = name.replace(" (free)", "").strip()
+        models.append({"id": mid, "name": name[:64], "isFree": is_free, "tag": "Live"})
+
+    preferred = (
+        "llama-3.3-70b-versatile",
+        "llama-3.1-8b-instant",
+        "meta-llama/llama-4-scout-17b-16e-instruct",
+        "qwen/qwen3-32b",
+        "gemini-2.5-flash",
+        "gemini-2.0-flash",
+        "gpt-4o-mini",
+        "gpt-4o",
+    )
+
+    def _sort_key(entry: Dict):
+        eid = entry["id"]
+        pref_idx = preferred.index(eid) if eid in preferred else len(preferred)
+        return (0 if entry["isFree"] else 1, pref_idx, eid.lower())
+
+    models.sort(key=_sort_key)
+    return models[:40]
+
+
 def call_ai_engine(
     messages: List[Dict],
     system_prompt: Optional[str] = None,
@@ -26,11 +139,7 @@ def call_ai_engine(
 
     if active_provider not in {"groq", "openrouter", "gemini", "openai", "ollama"}:
         raise AIError("invalid_request")
-    prefixes = {"groq": "gsk_", "openrouter": "sk-or-", "openai": "sk-", "gemini": "AIza"}
-    if api_key and (active_provider not in prefixes or not api_key.startswith(prefixes[active_provider])
-                    or (active_provider == "openai" and api_key.startswith("sk-or-"))
-                    or not api_key.isascii() or any(c.isspace() for c in api_key)):
-        raise AIError("invalid_key")
+    _validate_provider_key(active_provider, api_key)
 
     formatted_messages = []
     if system_prompt:

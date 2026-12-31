@@ -13,9 +13,9 @@ const DEFAULT_PROVIDERS = {
         freeTierNote: 'Free developer key at console.groq.com. Generous rate limits on ultra-fast LPUs with zero billing.',
         models: [
             { id: 'llama-3.3-70b-versatile', name: 'Llama 3.3 70B Versatile', isFree: true, tag: 'Recommended' },
-            { id: 'deepseek-r1-distill-llama-70b', name: 'DeepSeek R1 Distill 70B', isFree: true, tag: 'Reasoning' },
             { id: 'llama-3.1-8b-instant', name: 'Llama 3.1 8B Instant', isFree: true, tag: 'Turbo' },
-            { id: 'mixtral-8x7b-32768', name: 'Mixtral 8x7B (32k)', isFree: true, tag: 'MoE' },
+            { id: 'meta-llama/llama-4-scout-17b-16e-instruct', name: 'Llama 4 Scout 17B', isFree: true, tag: 'Fast' },
+            { id: 'qwen/qwen3-32b', name: 'Qwen 3 32B', isFree: true, tag: 'Coding' },
         ],
         currentModel: 'llama-3.3-70b-versatile',
         allowCustomModel: true,
@@ -53,11 +53,11 @@ const DEFAULT_PROVIDERS = {
         isFreeTier: true,
         freeTierNote: 'Free API key with 15 RPM / 1M TPM quota via Google AI Studio. No billing required.',
         models: [
-            { id: 'gemini-2.0-flash', name: 'Gemini 2.0 Flash', isFree: true, tag: 'Ultra-Fast Flash' },
-            { id: 'gemini-1.5-flash', name: 'Gemini 1.5 Flash', isFree: true, tag: 'Standard Flash' },
-            { id: 'gemini-1.5-pro', name: 'Gemini 1.5 Pro', isFree: true, tag: '2M Context' },
+            { id: 'gemini-2.5-flash', name: 'Gemini 2.5 Flash', isFree: true, tag: 'Recommended' },
+            { id: 'gemini-2.0-flash', name: 'Gemini 2.0 Flash', isFree: true, tag: 'Fast' },
+            { id: 'gemini-2.5-pro', name: 'Gemini 2.5 Pro', isFree: true, tag: 'Reasoning' },
         ],
-        currentModel: 'gemini-2.0-flash',
+        currentModel: 'gemini-2.5-flash',
         allowCustomModel: false,
         customModel: '',
         apiKey: '',
@@ -110,6 +110,23 @@ function ProviderSession({ children }) {
         });
     }, []);
 
+    const setModelsForProvider = useCallback((providerId, models) => {
+        setProviders((prev) => {
+            if (!prev[providerId] || !Array.isArray(models) || models.length === 0) return prev;
+            const current = prev[providerId].currentModel;
+            const stillValid = models.some((m) => m.id === current);
+            return {
+                ...prev,
+                [providerId]: {
+                    ...prev[providerId],
+                    models,
+                    currentModel: stillValid ? current : models[0].id,
+                    liveLoaded: true,
+                },
+            };
+        });
+    }, []);
+
     const setModelForProvider = useCallback((providerId, model) => {
         setProviders((prev) => {
             if (!prev[providerId]) return prev;
@@ -153,6 +170,7 @@ function ProviderSession({ children }) {
                 activeProvider,
                 setActiveProviderId,
                 updateProviderKey,
+                setModelsForProvider,
                 setModelForProvider,
                 setCustomModelForProvider,
                 isConfigured: (id) => Boolean(providers[id]?.apiKey),

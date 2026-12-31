@@ -14,7 +14,7 @@ import models
 from app.limiter import limiter
 from app.routers.billing import billing_enabled, consume_managed_quota, refund_managed_quota
 from app.services.nova_agent import run_agent
-from app.services.ai_service import AIError, call_ai_engine
+from app.services.ai_service import AIError, call_ai_engine, list_available_models
 from app.utils.encryption import decrypt_pat
 from app.utils.repo_analyzer import (
     WORKSPACES_DIR,
@@ -56,6 +56,31 @@ def _strip_json_fences(raw_text: str) -> str:
 
 
 routes = APIRouter(prefix="/nova", tags=["Nova"])
+
+
+@routes.get("/models")
+@limiter.limit("30/minute")
+def get_live_models(
+    request: Request,
+    current_user: models.User = Depends(get_current_user),
+    ai_creds: dict = Depends(get_ai_headers),
+):
+    provider = (ai_creds.get("provider") or "").strip().lower()
+    api_key = (ai_creds.get("api_key") or "").strip()
+    try:
+        items = list_available_models(provider, api_key)
+    except AIError as exc:
+        code = str(exc)
+        status = {
+            "invalid_request": 400,
+            "missing_key": 400,
+            "invalid_key": 401,
+            "access_denied": 403,
+            "rate_limited": 429,
+            "timeout": 504,
+        }.get(code, 502)
+        raise HTTPException(status_code=status, detail={"ai_error": code}) from exc
+    return {"provider": provider or os.getenv("AI_PROVIDER", "groq"), "models": items}
 
 
 @routes.post("/ask", response_model=schemas.AskNovaResponse)

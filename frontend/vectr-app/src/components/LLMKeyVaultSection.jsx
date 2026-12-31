@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { novaAPI } from '../services/api';
 import { keyError, redactCredentials } from '../services/aiInputs';
 import { useLLM } from '../context/LLMProviderContext';
 import { useToast } from './Toast';
@@ -40,6 +41,7 @@ export default function LLMKeyVaultSection() {
         activeProviderId,
         setActiveProviderId,
         updateProviderKey,
+        setModelsForProvider,
         setModelForProvider,
         setCustomModelForProvider,
         isConfigured,
@@ -56,6 +58,32 @@ export default function LLMKeyVaultSection() {
 
     const [customInputs, setCustomInputs] = useState({});
     const [showKey, setShowKey] = useState({});
+    const [loadingModels, setLoadingModels] = useState({});
+
+    const refreshLiveModels = async (providerId, rawKey, { silent = false } = {}) => {
+        const key = (rawKey || '').trim();
+        const error = keyError(providerId, key);
+        if (error) {
+            if (!silent) showToast(error, 'error');
+            return;
+        }
+        setLoadingModels((prev) => ({ ...prev, [providerId]: true }));
+        try {
+            const res = await novaAPI.listModels(providerId, key);
+            if (Array.isArray(res?.models) && res.models.length > 0) {
+                setModelsForProvider(providerId, res.models);
+                if (!silent) {
+                    showToast(`Loaded ${res.models.length} live models for ${providers[providerId].name}.`, 'success');
+                }
+            }
+        } catch (err) {
+            const msg = err?.message || 'Could not fetch live models.';
+            if (!silent) showToast(msg, 'error');
+            else showToast(`Key saved, but live model check failed: ${msg}`, 'warning');
+        } finally {
+            setLoadingModels((prev) => ({ ...prev, [providerId]: false }));
+        }
+    };
 
     const handleInputChange = (providerId, field, value) => {
         setKeyInputs((prev) => ({
@@ -79,7 +107,9 @@ export default function LLMKeyVaultSection() {
         updateProviderKey(providerId, data);
         setShowKey(prev => ({ ...prev, [providerId]: false }));
         setActiveProviderId(providerId);
-        showToast(`${providers[providerId].name} selected. Key cleared on refresh.`, 'success');
+        showToast(`${providers[providerId].name} selected. Checking live models...`, 'success');
+        // Non-blocking background refresh so saving never slows down the user.
+        refreshLiveModels(providerId, data.apiKey, { silent: true });
     };
 
     const freeGatewayList = Object.values(providers).filter((p) => p.category === 'free_gateway');
@@ -204,13 +234,28 @@ export default function LLMKeyVaultSection() {
                         <div className="mb-1.5 flex items-center justify-between gap-2">
                             <label
                                 htmlFor={`${p.id}-model`}
-                                className="font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-text-muted"
+                                className="inline-flex items-center gap-1.5 font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-text-muted"
                             >
                                 Default model
+                                {p.liveLoaded && (
+                                    <span className="rounded border border-accent-emerald/25 bg-accent-emerald/10 px-1.5 py-0.5 text-[9px] text-accent-emerald normal-case tracking-normal">
+                                        {p.models.length} live
+                                    </span>
+                                )}
                             </label>
-                            {isCustomModelActive && (
-                                <span className="font-mono text-[10px] text-accent-blue">Custom model</span>
-                            )}
+                            <div className="flex items-center gap-2">
+                                {isCustomModelActive && (
+                                    <span className="font-mono text-[10px] text-accent-blue">Custom</span>
+                                )}
+                                <button
+                                    type="button"
+                                    disabled={Boolean(loadingModels[p.id]) || !inputs.apiKey?.trim()}
+                                    onClick={() => refreshLiveModels(p.id, inputs.apiKey)}
+                                    className="font-mono text-[10px] font-medium text-accent-blue transition-colors hover:text-[#a9c8f5] disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
+                                >
+                                    {loadingModels[p.id] ? 'Checking...' : 'Refresh live'}
+                                </button>
+                            </div>
                         </div>
                         <select
                             id={`${p.id}-model`}

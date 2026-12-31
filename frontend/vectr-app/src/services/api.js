@@ -139,6 +139,14 @@ export const repoAPI = {
 //  ASK NOVA
 // ═══════════════════════════════════════════════════════════════════
 export const novaAPI = {
+    listModels: (provider, apiKey) =>
+        request('GET', '/nova/models', {
+            timeout: 10000,
+            headers: {
+                'X-AI-Provider': provider,
+                ...(apiKey ? { 'X-AI-Key': apiKey } : {}),
+            },
+        }),
     ask: async (repoName, issuesContext, messages, activeIssueNumber = null, prContext = null) => {
         if (!repoName) throw new Error('Select a repository first.');
         const stale = 'This API is running an older Nova version. Restart or redeploy the Vectr backend.';
