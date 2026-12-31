@@ -1,8 +1,38 @@
-import { keyError, redactCredentials } from '../services/aiInputs';
 import { useState } from 'react';
+import { keyError, redactCredentials } from '../services/aiInputs';
 import { useLLM } from '../context/LLMProviderContext';
 import { useToast } from './Toast';
 import ProviderIcon from './ProviderIcon';
+
+const fieldClass = 'w-full rounded-lg border border-[#2a3444] bg-bg-shell px-3 py-2 text-xs font-mono text-text-primary placeholder:text-text-muted transition-colors focus:border-[#579dff] focus:outline-none focus:ring-2 focus:ring-[#579dff]/15';
+
+function LockIcon({ className = 'h-4 w-4' }) {
+    return (
+        <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <rect x="4" y="11" width="16" height="10" rx="2" />
+            <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+        </svg>
+    );
+}
+
+function ShieldIcon({ className = 'h-4 w-4' }) {
+    return (
+        <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M12 3 5 6v5c0 4.4 2.9 8.4 7 10 4.1-1.6 7-5.6 7-10V6l-7-3Z" />
+            <path d="m9 12 2 2 4-4" />
+        </svg>
+    );
+}
+
+function KeyIcon({ className = 'h-3.5 w-3.5' }) {
+    return (
+        <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <circle cx="7.5" cy="15.5" r="4.5" />
+            <path d="m10.7 12.3 8.8-8.8" />
+            <path d="m16 7 3 3" />
+        </svg>
+    );
+}
 
 export default function LLMKeyVaultSection() {
     const {
@@ -66,85 +96,103 @@ export default function LLMKeyVaultSection() {
         return (
             <div
                 key={p.id}
-                className={`p-4 rounded-[6px] border space-y-3.5 transition-colors ${
-                    isPrimary ? 'bg-[#121212] border-[#e0681a]' : 'bg-[#0e0e0e] border-[#262626] hover:border-[#383838]'
+                className={`flex h-full flex-col gap-3.5 rounded-xl border p-4 transition-colors ${
+                    isPrimary
+                        ? 'border-[#3f6499] bg-[#141d2b]'
+                        : 'border-border-default bg-bg-shell hover:border-border-hover'
                 }`}
             >
-                <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                        <span className="text-amber-400">
-                            <ProviderIcon providerId={p.id} className="w-4 h-4" />
+                <div className="flex items-start justify-between gap-3">
+                    <div className="flex min-w-0 items-start gap-3">
+                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#283244] bg-bg-well text-accent-blue">
+                            <ProviderIcon providerId={p.id} className="h-4 w-4" />
                         </span>
-                        <div>
-                            <div className="flex items-center gap-2 flex-wrap">
-                                <h3 className="text-sm font-bold font-mono text-white">{p.name}</h3>
+                        <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                                <h3 className="text-sm font-semibold text-text-primary">{p.name}</h3>
                                 {p.isFreeTier && (
-                                    <span className="px-1.5 py-0.2 rounded-[2px] bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 text-[9px] font-mono font-bold">
-                                        FREE TIER
+                                    <span className="rounded border border-accent-emerald/25 bg-accent-emerald/10 px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase tracking-wide text-accent-emerald">
+                                        Free tier
                                     </span>
                                 )}
                                 {isPrimary && (
-                                    <span className="px-1.5 py-0.2 rounded-[2px] bg-[#e0681a] text-[#080808] text-[9px] font-mono font-bold">
-                                        PRIMARY
+                                    <span className="rounded border border-[#3f6499] bg-[#579dff]/10 px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase tracking-wide text-accent-blue">
+                                        Active
                                     </span>
                                 )}
                             </div>
-                            <span className="text-[10px] font-mono text-[#888888]">{p.tagline}</span>
+                            <p className="mt-0.5 text-[11px] leading-snug text-text-muted">{p.tagline}</p>
                         </div>
                     </div>
 
                     <button
+                        type="button"
+                        aria-pressed={isPrimary}
                         onClick={() => setActiveProviderId(p.id)}
-                        className={`px-2 py-0.5 text-[10px] font-mono rounded cursor-pointer ${
-                            isPrimary ? 'text-[#e0681a] font-bold underline' : 'text-[#888888] hover:text-white'
+                        className={`shrink-0 rounded-md px-2.5 py-1.5 font-mono text-[10px] font-medium transition-colors cursor-pointer ${
+                            isPrimary
+                                ? 'border border-[#3f6499] bg-[#579dff]/10 text-accent-blue'
+                                : 'border border-transparent text-text-secondary hover:border-border-hover hover:bg-bg-well hover:text-text-primary'
                         }`}
                     >
-                        {isPrimary ? 'Selected' : 'Make Primary'}
+                        {isPrimary ? 'Selected' : 'Set active'}
                     </button>
                 </div>
 
                 {p.freeTierNote && (
-                    <div className="text-[10px] font-mono text-zinc-400 bg-zinc-950/70 p-2 rounded-[4px] border border-zinc-800/80 leading-relaxed">
+                    <p className="rounded-lg border border-border-subtle bg-bg-card p-2.5 font-mono text-[10px] leading-relaxed text-text-secondary">
                         {p.freeTierNote}
-                    </div>
+                    </p>
                 )}
 
-                <div className="flex items-center justify-between bg-[#080808] p-2 rounded-[4px] border border-[#222222] text-[10px] font-mono">
-                    <span className="text-[#888888]">
-                        Speed: <strong className="text-[#22c55e]">{p.latency}</strong>
+                <div className="flex items-center justify-between gap-2 rounded-lg border border-border-subtle bg-bg-card px-3 py-2 font-mono text-[10px]">
+                    <span className="text-text-muted">
+                        Speed <strong className="ml-1 font-medium text-accent-emerald">{p.latency || '—'}</strong>
                     </span>
-                    <span className="text-[#444444]">|</span>
-                    <span className="text-[#888888]">
-                        Key:{' '}
-                        <strong className={configured ? 'text-[#22c55e]' : 'text-zinc-400'}>
-                            {configured ? 'Configured' : 'Server Default'}
+                    <span className="flex items-center gap-1.5 text-text-muted">
+                        Key
+                        <strong className={`inline-flex items-center gap-1.5 font-medium ${configured ? 'text-accent-emerald' : 'text-text-secondary'}`}>
+                            <span className={`h-1.5 w-1.5 rounded-full ${configured ? 'bg-accent-emerald' : 'bg-text-muted'}`} />
+                            {configured ? 'Configured' : 'Server default'}
                         </strong>
                     </span>
                 </div>
 
                 <div>
-                    <div className="flex items-center justify-between mb-1">
-                        <label className="text-[10px] font-mono uppercase text-[#888888]">
-                            API Key ({p.keyFormatPrefix}...)
+                    <div className="mb-1.5 flex items-center justify-between gap-2">
+                        <label
+                            htmlFor={`${p.id}-api-key`}
+                            className="inline-flex items-center gap-1.5 font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-text-muted"
+                        >
+                            <LockIcon className="h-3 w-3" />
+                            API key ({p.keyFormatPrefix}...)
                         </label>
-                        <a href={p.docsUrl} target="_blank" rel="noopener noreferrer" className="text-[10px] font-mono text-[#e0681a] hover:underline">
-                            {p.isFreeTier ? 'Get Free Key ↗' : 'Get Key ↗'}
+                        <a
+                            href={p.docsUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-[11px] font-medium text-accent-blue transition-colors hover:text-[#a9c8f5] hover:underline"
+                        >
+                            {p.isFreeTier ? 'Get free key' : 'Get key'} ↗
                         </a>
                     </div>
                     <div className="relative">
                         <input
+                            id={`${p.id}-api-key`}
                             type={isVisible ? 'text' : 'password'}
                             aria-label={p.name + ' API key'}
                             autoComplete="off"
+                            spellCheck={false}
                             value={inputs.apiKey}
                             onChange={(e) => handleInputChange(p.id, 'apiKey', e.target.value)}
                             placeholder={p.isFreeTier ? `Paste free ${p.name} key...` : `Paste your ${p.name} key...`}
-                            className="w-full bg-[#141414] border border-[#262626] focus:border-[#e0681a] rounded-[4px] px-3 py-1.5 text-xs font-mono text-white focus:outline-none pr-12"
+                            className={`${fieldClass} pr-16`}
                         />
                         <button
                             type="button"
+                            aria-label={`${isVisible ? 'Hide' : 'Show'} ${p.name} API key`}
                             onClick={() => setShowKey((prev) => ({ ...prev, [p.id]: !prev[p.id] }))}
-                            className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] font-mono text-[#888888] hover:text-white cursor-pointer"
+                            className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-md px-2 py-1 font-mono text-[10px] font-medium text-text-secondary transition-colors hover:bg-bg-well hover:text-text-primary cursor-pointer"
                         >
                             {isVisible ? 'Hide' : 'Show'}
                         </button>
@@ -153,11 +201,19 @@ export default function LLMKeyVaultSection() {
 
                 <div className="space-y-2">
                     <div>
-                        <div className="flex items-center justify-between mb-1">
-                            <label className="text-[10px] font-mono uppercase text-[#888888]">Default Model Selection</label>
-                            {isCustomModelActive && <span className="text-[9px] font-mono text-amber-400">Custom model</span>}
+                        <div className="mb-1.5 flex items-center justify-between gap-2">
+                            <label
+                                htmlFor={`${p.id}-model`}
+                                className="font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-text-muted"
+                            >
+                                Default model
+                            </label>
+                            {isCustomModelActive && (
+                                <span className="font-mono text-[10px] text-accent-blue">Custom model</span>
+                            )}
                         </div>
                         <select
+                            id={`${p.id}-model`}
                             aria-label={p.name + ' model'}
                             value={isCustomModelActive ? '__custom__' : p.currentModel}
                             onChange={(e) => {
@@ -165,7 +221,7 @@ export default function LLMKeyVaultSection() {
                                 setCustomInputs(prev => ({ ...prev, [p.id]: value === '__custom__' ? '' : undefined }));
                                 if (value !== '__custom__') setModelForProvider(p.id, value);
                             }}
-                            className="w-full bg-[#141414] border border-[#262626] focus:border-[#e0681a] rounded-[4px] px-2.5 py-1.5 text-xs font-mono text-white focus:outline-none cursor-pointer"
+                            className={`${fieldClass} cursor-pointer pr-8`}
                         >
                             {p.models?.map((m) => {
                                 const mId = typeof m === 'string' ? m : m.id;
@@ -185,41 +241,42 @@ export default function LLMKeyVaultSection() {
                     </div>
 
                     {p.allowCustomModel && isCustomModelActive && (
-                        <div className="bg-[#0a0a0a] p-2.5 rounded-[4px] border border-[#1f1f1f] space-y-1.5">
-                            <div className="flex items-center justify-between">
-                                <span className="text-[10px] font-mono text-[#888888]">
-                                    {p.id === 'openrouter' ? 'Custom OpenRouter Model Slug' : 'Custom Groq Model ID'}
+                        <div className="space-y-1.5 rounded-lg border border-border-subtle bg-bg-card p-3">
+                            <div className="flex items-center justify-between gap-2">
+                                <span className="font-mono text-[10px] text-text-muted">
+                                    {p.id === 'openrouter' ? 'Custom OpenRouter model slug' : 'Custom Groq model ID'}
                                 </span>
-                                <span className="text-[9px] font-mono text-zinc-500">Model name only</span>
+                                <span className="font-mono text-[9px] text-text-muted">Model name only</span>
                             </div>
-                            <div className="flex items-center gap-1.5">
-                                <input
-                                    type="text"
-                                    value={customInputs[p.id] ?? (isCustomModelActive ? p.currentModel : '')}
-                                    aria-label={p.name + ' custom model ID'}
-                                    onChange={(e) => {
-                                        const value = e.target.value;
-                                        if (redactCredentials(value) !== value) {
-                                            showToast('Paste credentials in the API key field above.', 'error');
-                                            return;
-                                        }
-                                        setCustomInputs(prev => ({ ...prev, [p.id]: value }));
-                                    }}
-                                    placeholder={p.id === 'openrouter' ? 'e.g. meta-llama/llama-3.3-70b-instruct:free' : 'e.g. llama-3.1-8b-instant'}
-                                    className="flex-1 bg-[#141414] border border-[#262626] focus:border-[#e0681a] rounded-[4px] px-2.5 py-1 text-xs font-mono text-white focus:outline-none"
-                                />
-
-                            </div>
+                            <input
+                                type="text"
+                                value={customInputs[p.id] ?? (isCustomModelActive ? p.currentModel : '')}
+                                aria-label={p.name + ' custom model ID'}
+                                onChange={(e) => {
+                                    const value = e.target.value;
+                                    if (redactCredentials(value) !== value) {
+                                        showToast('Paste credentials in the API key field above.', 'error');
+                                        return;
+                                    }
+                                    setCustomInputs(prev => ({ ...prev, [p.id]: value }));
+                                }}
+                                placeholder={p.id === 'openrouter' ? 'e.g. meta-llama/llama-3.3-70b-instruct:free' : 'e.g. llama-3.1-8b-instant'}
+                                className={fieldClass}
+                            />
                         </div>
                     )}
                 </div>
 
-                <div className="pt-2 border-t border-[#1f1f1f] flex items-center justify-end">
+                <div className="mt-auto flex items-center justify-between gap-3 border-t border-border-subtle pt-3">
+                    <span className="font-mono text-[10px] text-text-muted">
+                        {configured ? 'Key active for this session' : 'Using server default'}
+                    </span>
                     <button
                         type="button"
                         onClick={() => handleSaveKey(p.id)}
-                        className="cockpit-btn-orange px-4 py-1.5 text-xs font-semibold cursor-pointer"
+                        className="inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-md bg-[#579dff] px-3 text-xs font-semibold text-[#091e42] transition-colors hover:bg-[#70adff] cursor-pointer"
                     >
+                        <KeyIcon />
                         Save &amp; use
                     </button>
                 </div>
@@ -228,42 +285,70 @@ export default function LLMKeyVaultSection() {
     };
 
     return (
-        <div className="cockpit-panel p-6 space-y-8">
-            <div className="border-b border-[#262626] pb-4">
-                <div className="flex items-center gap-2">
-                    <span className="w-2.5 h-2.5 rounded-[1px] bg-[#e0681a]" />
-                    <h2 className="text-lg font-bold font-mono uppercase text-white tracking-wide">
+        <section className="v-card space-y-6 p-5 sm:p-6">
+            <div className="flex flex-col gap-4 border-b border-border-subtle pb-5 sm:flex-row sm:items-start sm:justify-between">
+                <div className="space-y-2">
+                    <p className="v-eyebrow">~/ AI PROVIDERS · BRING YOUR OWN KEY</p>
+                    <h2 className="text-xl font-bold tracking-[-0.02em] text-text-primary">
                         AI providers and API keys
                     </h2>
+                    <p className="max-w-2xl text-sm leading-relaxed text-text-secondary">
+                        Pick the provider that powers Nova, paste its API key, and save. Free-tier keys from Groq, OpenRouter, and Gemini work without a card.
+                    </p>
                 </div>
-                <p className="text-xs font-mono text-[#888888] mt-1">
-                    Configure API credentials for free providers (Groq, OpenRouter, Gemini) and frontier models. Keys are used only for AI requests and are cleared on refresh or sign-out.
-                </p>
+                <span className="inline-flex shrink-0 items-center gap-2 self-start rounded-lg border border-[#263041] bg-bg-shell px-3 py-2 font-mono text-[11px] text-text-secondary">
+                    <ShieldIcon className="h-3.5 w-3.5 text-accent-emerald" />
+                    Session-only storage
+                </span>
             </div>
 
-            <div className="space-y-4">
-                <div className="border-b border-[#262626] pb-2">
-                    <div className="flex items-center gap-2">
-                        <span className="w-2 h-2 rounded-full bg-emerald-400" />
-                        <h3 className="text-xs font-bold font-mono uppercase text-white tracking-wider">
-                            Free Tier & Open Gateways (0 Cost / No Card Required)
-                        </h3>
-                    </div>
+            <div className="flex items-start gap-3 rounded-xl border border-[#263f5e] bg-[#121c2a] p-4">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#263f5e] bg-bg-shell text-accent-blue">
+                    <LockIcon />
+                </span>
+                <div className="space-y-0.5">
+                    <p className="text-sm font-semibold text-text-primary">Your keys stay private to this browser tab</p>
+                    <p className="text-xs leading-relaxed text-text-secondary">
+                        Keys are held in memory only — never written to disk — and are cleared when you refresh or sign out. They are sent along only with the AI requests you make.
+                    </p>
                 </div>
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">{freeGatewayList.map(renderProviderCard)}</div>
             </div>
 
-            <div className="space-y-4">
-                <div className="border-b border-[#262626] pb-2">
-                    <div className="flex items-center gap-2">
-                        <span className="w-2 h-2 rounded-full bg-amber-400" />
-                        <h3 className="text-xs font-bold font-mono uppercase text-white tracking-wider">
-                            Frontier Direct APIs (BYOK / Account Credits)
+            <div className="space-y-3">
+                <div className="flex items-center justify-between gap-3 border-b border-border-subtle pb-2.5">
+                    <div className="flex items-center gap-2.5">
+                        <span className="flex h-6 w-6 items-center justify-center rounded-md border border-accent-emerald/25 bg-accent-emerald/10 text-accent-emerald">
+                            <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                <path d="M20 12v7a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-7" />
+                                <path d="M2 7h20v5H2z" />
+                                <path d="M12 22V7" />
+                                <path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7Z" />
+                                <path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7Z" />
+                            </svg>
+                        </span>
+                        <h3 className="font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-text-primary">
+                            Free tier &amp; open gateways
                         </h3>
                     </div>
+                    <span className="font-mono text-[10px] text-text-muted">0 cost · no card</span>
                 </div>
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">{frontierList.map(renderProviderCard)}</div>
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">{freeGatewayList.map(renderProviderCard)}</div>
             </div>
-        </div>
+
+            <div className="space-y-3">
+                <div className="flex items-center justify-between gap-3 border-b border-border-subtle pb-2.5">
+                    <div className="flex items-center gap-2.5">
+                        <span className="flex h-6 w-6 items-center justify-center rounded-md border border-[#283244] bg-bg-well text-accent-blue">
+                            <KeyIcon className="h-3.5 w-3.5" />
+                        </span>
+                        <h3 className="font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-text-primary">
+                            Frontier direct APIs
+                        </h3>
+                    </div>
+                    <span className="font-mono text-[10px] text-text-muted">BYOK · account credits</span>
+                </div>
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">{frontierList.map(renderProviderCard)}</div>
+            </div>
+        </section>
     );
 }

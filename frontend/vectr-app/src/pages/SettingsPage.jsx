@@ -7,6 +7,8 @@ import { EXPERIENCE_LEVELS, PAT_SCOPES, PAT_TUTORIAL_STEPS, ROUTES } from '../co
 import LLMKeyVaultSection from '../components/LLMKeyVaultSection';
 import { isValidRepoSlug, trackEvent } from '../lib/analytics';
 
+const fieldClass = 'w-full rounded-lg border border-[#2a3444] bg-bg-shell px-3 py-2 text-sm text-text-primary placeholder:text-text-muted transition-colors focus:border-[#579dff] focus:outline-none focus:ring-2 focus:ring-[#579dff]/15';
+
 export default function SettingsPage() {
     const { user, updateUser, logout } = useAuth();
     const navigate = useNavigate();
@@ -68,279 +70,285 @@ export default function SettingsPage() {
     };
 
     return (
-        <div className="p-4 sm:p-6 md:p-8 max-w-6xl mx-auto fade-in space-y-6 bg-[#080808] min-h-screen text-[#fafafa] select-none">
-            <div>
-                <div className="flex items-center gap-3 mb-1.5 flex-wrap">
-                    <div className="vectr-wordmark">
-                        <img src="/figma/vectr-mark.svg" alt="" width="26" height="26" />
-                        <span className="vectr-wordmark-text !text-[17px]">VECTR</span>
-                    </div>
-                    <span className="text-[#333333] hidden sm:inline">|</span>
-                    <h1 className="text-xl font-bold text-white tracking-tight font-mono uppercase">
-                        Cockpit Settings & Vault
+        <div className="min-h-screen bg-bg-canvas text-text-primary">
+            <div className="mx-auto max-w-6xl space-y-6 px-5 py-8 md:px-10 md:py-10">
+                <header className="space-y-2">
+                    <p className="v-eyebrow">~/ SETTINGS · KEY VAULT</p>
+                    <h1 className="text-[clamp(28px,3.2vw,40px)] font-bold leading-tight tracking-[-0.03em] text-text-primary">
+                        Settings <span className="text-accent-blue">&amp; key vault</span>
                     </h1>
-                </div>
-                <p className="text-xs font-mono text-[#888888]">
-                    Manage your multi-LLM API keys, contributor experience tier, and GitHub personal access tokens.
-                </p>
-            </div>
+                    <p className="max-w-2xl text-sm leading-relaxed text-text-secondary">
+                        Manage your AI provider keys, contributor profile, GitHub token guide, and billing in one place.
+                    </p>
+                </header>
 
-            <LLMKeyVaultSection />
+                <LLMKeyVaultSection />
 
-            {/* Plan & Billing Card (Razorpay) */}
-            <div className="v-card p-6 space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#232b38] pb-3">
-                    <div>
-                        <h2 className="text-sm font-semibold text-white">Plan & Billing</h2>
-                        <p className="text-xs text-text-muted mt-0.5">
-                            BYOK stays free forever. Vectr Pro adds managed Nova credits with zero API key setup.
+                {/* Plan & Billing Card (Razorpay) */}
+                <section className="v-card space-y-4 p-5 sm:p-6">
+                    <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border-subtle pb-4">
+                        <div>
+                            <h2 className="text-base font-semibold text-text-primary">Plan &amp; billing</h2>
+                            <p className="mt-1 text-sm text-text-secondary">
+                                BYOK stays free forever. Vectr Pro adds managed Nova credits with zero API key setup.
+                            </p>
+                        </div>
+                        <span className={`rounded-md border px-2.5 py-1 font-mono text-xs ${
+                            billing?.tier === 'pro'
+                                ? 'border-accent-emerald/30 bg-accent-emerald/10 text-accent-emerald'
+                                : 'border-[#283244] bg-bg-well text-text-secondary'
+                        }`}>
+                            {billing?.tier === 'pro' ? 'Vectr Pro' : 'Community Free'}
+                        </span>
+                    </div>
+
+                    {billingSuccess && billing?.tier !== 'pro' && (
+                        <div className="rounded-lg border border-accent-blue/30 bg-accent-blue/10 p-3 text-xs text-accent-blue">
+                            Confirming payment with Razorpay... this usually takes a few seconds.
+                        </div>
+                    )}
+
+                    {billing?.tier === 'pro' && (
+                        <div className="space-y-1.5">
+                            <div className="flex items-center justify-between font-mono text-xs text-text-secondary">
+                                <span>Managed AI runs this month</span>
+                                <span>{billing.quota_used} / {billing.quota_limit}</span>
+                            </div>
+                            <div className="h-1.5 w-full overflow-hidden rounded-full bg-bg-well">
+                                <div
+                                    className="h-full rounded-full bg-[#579dff] transition-all"
+                                    style={{ width: `${Math.min(100, (billing.quota_used / Math.max(1, billing.quota_limit)) * 100)}%` }}
+                                />
+                            </div>
+                            {billing.current_period_end && (
+                                <p className="font-mono text-[11px] text-text-muted">
+                                    {billing.cancel_at_period_end ? 'Cancels on ' : 'Active through '}
+                                    {new Date(billing.current_period_end).toLocaleDateString()}
+                                </p>
+                            )}
+                        </div>
+                    )}
+
+                    <div className="flex flex-wrap items-center gap-3">
+                        <Link to={ROUTES.PRICING} className="v-btn-primary v-btn-sm">
+                            {billing?.tier === 'pro' ? 'Extend pass or sponsor' : 'Upgrade to Pro'}
+                        </Link>
+                    </div>
+                </section>
+
+                {/* Account Details Card */}
+                <section className="v-card space-y-5 p-5 sm:p-6">
+                    <div className="border-b border-border-subtle pb-4">
+                        <h2 className="text-base font-semibold text-text-primary">Contributor profile</h2>
+                        <p className="mt-1 text-sm text-text-secondary">
+                            Details attached to your Vectr account and contribution matches.
                         </p>
                     </div>
-                    <span className={`font-mono text-xs px-2.5 py-1 rounded-md border ${
-                        billing?.tier === 'pro'
-                            ? 'bg-accent-emerald/10 border-accent-emerald/30 text-accent-emerald'
-                            : 'bg-bg-well border-[#283244] text-text-secondary'
-                    }`}>
-                        {billing?.tier === 'pro' ? 'Vectr Pro' : 'Community Free'}
-                    </span>
-                </div>
 
-                {billingSuccess && billing?.tier !== 'pro' && (
-                    <div className="p-3 rounded-lg bg-accent-blue/10 border border-accent-blue/30 text-xs text-accent-blue">
-                        Confirming payment with Razorpay... this usually takes a few seconds.
-                    </div>
-                )}
-
-                {billing?.tier === 'pro' && (
-                    <div className="space-y-1.5">
-                        <div className="flex items-center justify-between text-xs font-mono text-text-secondary">
-                            <span>Managed AI runs this month</span>
-                            <span>{billing.quota_used} / {billing.quota_limit}</span>
+                    <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
+                        <div>
+                            <p className="mb-1.5 font-mono text-[11px] font-medium uppercase tracking-[0.08em] text-text-muted">Email address</p>
+                            <p className="break-all font-mono text-sm font-medium text-text-primary">{user?.email || 'contributor@vectr.ai'}</p>
                         </div>
-                        <div className="w-full h-1.5 rounded-full bg-bg-canvas overflow-hidden">
-                            <div
-                                className="h-full bg-[#579dff] rounded-full transition-all"
-                                style={{ width: `${Math.min(100, (billing.quota_used / Math.max(1, billing.quota_limit)) * 100)}%` }}
-                            />
-                        </div>
-                        {billing.current_period_end && (
-                            <p className="text-[11px] font-mono text-text-muted">
-                                {billing.cancel_at_period_end ? 'Cancels on ' : 'Active through '}
-                                {new Date(billing.current_period_end).toLocaleDateString()}
-                            </p>
-                        )}
-                    </div>
-                )}
-
-                <div className="flex flex-wrap items-center gap-3">
-                    <Link to={ROUTES.PRICING} className="v-btn-primary v-btn-sm">
-                        {billing?.tier === 'pro' ? 'Extend pass or sponsor' : 'Upgrade to Pro'}
-                    </Link>
-                </div>
-            </div>
-
-            {/* Account Details Card */}
-            <div className="cockpit-panel p-6 space-y-6">
-                <h2 className="text-sm font-bold font-mono uppercase text-white flex items-center gap-2 border-b border-[#262626] pb-3">
-                    <span className="w-2 h-2 rounded-[1px] bg-[#e0681a]" />
-                    Contributor Profile
-                </h2>
-
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                    <div>
-                        <p className="text-xs text-[#888888] mb-1 font-mono uppercase">Email Address</p>
-                        <p className="text-white font-mono font-medium text-sm">{user?.email || 'contributor@vectr.ai'}</p>
-                    </div>
-                    <div>
-                        <p className="text-xs text-[#888888] mb-1 font-mono uppercase">GitHub Username</p>
-                        <p className="text-white font-medium text-sm flex items-center gap-2">
+                        <div>
+                            <p className="mb-1.5 font-mono text-[11px] font-medium uppercase tracking-[0.08em] text-text-muted">GitHub username</p>
                             {user?.githubUsername ? (
-                                <span className="px-2.5 py-0.5 rounded-[3px] bg-[#141414] text-[#e0681a] border border-[#e0681a]/30 font-mono text-xs font-bold">
+                                <span className="inline-flex items-center gap-1.5 rounded-md border border-[#3f6499] bg-[#579dff]/10 px-2.5 py-1 font-mono text-xs font-semibold text-accent-blue">
                                     @{user.githubUsername}
                                 </span>
                             ) : (
-                                <span className="text-[#666666] font-mono italic text-xs">Not connected</span>
+                                <span className="font-mono text-xs italic text-text-muted">Not connected</span>
                             )}
-                        </p>
-                    </div>
-                    <div>
-                        <p className="text-xs text-[#888888] mb-1 font-mono uppercase">Experience Level</p>
-                        <div className="flex items-center gap-2">
-                            <select
-                                value={user?.experienceLevel || 'Intermediate'}
-                                onChange={handleExperienceChange}
-                                disabled={updatingExp}
-                                className="bg-[#121212] border border-[#262626] focus:border-[#e0681a] rounded-[4px] px-3 py-1.5 text-white text-xs font-mono focus:outline-none cursor-pointer w-full"
-                            >
-                                {EXPERIENCE_LEVELS.map((level) => (
-                                    <option key={level.value} value={level.value}>
-                                        {level.label}
-                                    </option>
-                                ))}
-                            </select>
-                            {updatingExp && <span className="w-3.5 h-3.5 border-2 border-[#e0681a] border-t-transparent rounded-full animate-spin shrink-0" />}
+                        </div>
+                        <div>
+                            <p className="mb-1.5 font-mono text-[11px] font-medium uppercase tracking-[0.08em] text-text-muted">Experience level</p>
+                            <div className="flex items-center gap-2">
+                                <select
+                                    aria-label="Experience level"
+                                    value={user?.experienceLevel || 'Intermediate'}
+                                    onChange={handleExperienceChange}
+                                    disabled={updatingExp}
+                                    className={`${fieldClass} cursor-pointer`}
+                                >
+                                    {EXPERIENCE_LEVELS.map((level) => (
+                                        <option key={level.value} value={level.value}>
+                                            {level.label}
+                                        </option>
+                                    ))}
+                                </select>
+                                {updatingExp && <span className="h-3.5 w-3.5 shrink-0 animate-spin rounded-full border-2 border-[#579dff] border-t-transparent" />}
+                            </div>
                         </div>
                     </div>
-                </div>
 
-                <div className="pt-4 border-t border-[#1f1f1f] flex items-center justify-between">
-                    <button
-                        onClick={handleLogout}
-                        className="flex items-center gap-2 px-3.5 py-1.5 text-xs font-mono font-semibold rounded-[4px] text-[#ef4444] bg-[#220d0d] hover:bg-[#2d1111] border border-[#ef4444]/30 transition-all cursor-pointer"
-                    >
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="shrink-0">
-                            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-                            <polyline points="16 17 21 12 16 7" />
-                            <line x1="21" y1="12" x2="9" y2="12" />
-                        </svg>
-                        Sign Out
-                    </button>
-                    <span className="text-xs text-[#666666] font-mono">Vectr AI</span>
-                </div>
-            </div>
+                    <div className="flex items-center justify-between gap-3 border-t border-border-subtle pt-4">
+                        <button
+                            type="button"
+                            onClick={handleLogout}
+                            className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-[#e34935]/30 bg-[#e34935]/10 px-3.5 py-2 font-mono text-xs font-semibold text-[#fca5a5] transition-colors hover:bg-[#e34935]/15"
+                        >
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="shrink-0" aria-hidden="true">
+                                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                                <polyline points="16 17 21 12 16 7" />
+                                <line x1="21" y1="12" x2="9" y2="12" />
+                            </svg>
+                            Sign out
+                        </button>
+                        <span className="font-mono text-[11px] text-text-muted">Vectr AI</span>
+                    </div>
+                </section>
 
-            {/* Visual GitHub PAT Tutorial */}
-            <div className="cockpit-panel p-6 space-y-6">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#262626] pb-4">
-                    <div>
-                        <h2 className="text-sm font-bold font-mono uppercase text-white flex items-center gap-2">
-                            <span className="w-2 h-2 rounded-[1px] bg-[#e0681a]" />
-                            GitHub PAT Generation & Scopes Guide
-                        </h2>
-                        <p className="text-xs text-[#888888] font-mono mt-0.5">
-                            Follow the screenshot instructions below to generate a new GitHub Personal Access Token (PAT).
-                        </p>
+                {/* GitHub PAT Tutorial */}
+                <section className="v-card space-y-5 p-5 sm:p-6">
+                    <div className="flex flex-col justify-between gap-4 border-b border-border-subtle pb-4 sm:flex-row sm:items-center">
+                        <div>
+                            <h2 className="text-base font-semibold text-text-primary">
+                                GitHub token generation &amp; scopes guide
+                            </h2>
+                            <p className="mt-1 text-sm text-text-secondary">
+                                Follow the steps below to create a GitHub Personal Access Token (PAT), or re-validate an existing one.
+                            </p>
+                        </div>
+
+                        <button
+                            type="button"
+                            onClick={() => navigate(ROUTES.PAT)}
+                            className="v-btn-primary v-btn-sm shrink-0 cursor-pointer"
+                        >
+                            Connect / re-validate PAT →
+                        </button>
                     </div>
 
-                    <button
-                        onClick={() => navigate(ROUTES.PAT)}
-                        className="cockpit-btn-orange px-4 py-2 text-xs font-mono uppercase tracking-wide cursor-pointer flex items-center justify-center gap-2 shrink-0"
-                    >
-                        Connect / Re-Validate PAT →
-                    </button>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    {PAT_TUTORIAL_STEPS.map((step) => (
-                        <div
-                            key={step.num}
-                            className="bg-[#0e0e0e] p-4 rounded-[4px] border border-[#222222] hover:border-[#e0681a] transition-colors flex flex-col justify-between"
-                        >
-                            <div>
-                                <div className="flex items-center justify-between mb-2">
-                                    <span className="text-xl font-bold font-mono text-[#e0681a]">{step.num}</span>
-                                    <span className="px-2 py-0.5 text-[10px] font-mono rounded-[2px] bg-[#141414] text-[#888888] border border-[#262626]">
-                                        {step.badge}
-                                    </span>
-                                </div>
-                                <h3 className="text-sm font-semibold font-mono text-white mb-1">{step.title}</h3>
-                                <p className="text-xs text-[#888888] font-mono leading-relaxed mb-3">{step.desc}</p>
-
-                                <div
-                                    onClick={() => setSelectedImage(step.image)}
-                                    className="relative rounded-[4px] overflow-hidden border border-[#262626] bg-black cursor-pointer hover:border-[#e0681a] transition-all my-1 group"
-                                >
-                                    <img
-                                        src={step.image}
-                                        alt={step.title}
-                                        className="w-full h-36 object-cover object-top group-hover:scale-105 transition-transform duration-300"
-                                    />
-                                    <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-                                        <span className="text-[11px] text-[#e0681a] font-mono bg-[#111111] px-2.5 py-1 rounded-[3px] border border-[#e0681a]/40">
-                                            Click to enlarge
+                    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                        {PAT_TUTORIAL_STEPS.map((step) => (
+                            <div
+                                key={step.num}
+                                className="flex flex-col justify-between rounded-xl border border-border-default bg-bg-shell p-4 transition-colors hover:border-border-hover"
+                            >
+                                <div>
+                                    <div className="mb-2 flex items-center justify-between gap-2">
+                                        <span className="font-mono text-lg font-bold text-accent-blue">{step.num}</span>
+                                        <span className="rounded border border-border-default bg-bg-card px-2 py-0.5 font-mono text-[10px] text-text-muted">
+                                            {step.badge}
                                         </span>
                                     </div>
+                                    <h3 className="mb-1 text-sm font-semibold text-text-primary">{step.title}</h3>
+                                    <p className="mb-3 text-xs leading-relaxed text-text-secondary">{step.desc}</p>
+
+                                    <div
+                                        onClick={() => setSelectedImage(step.image)}
+                                        className="group relative my-1 cursor-pointer overflow-hidden rounded-lg border border-border-default bg-bg-canvas transition-colors hover:border-[#3f6499]"
+                                    >
+                                        <img
+                                            src={step.image}
+                                            alt={step.title}
+                                            className="h-36 w-full object-cover object-top transition-transform duration-300 group-hover:scale-105"
+                                        />
+                                        <div className="absolute inset-0 flex items-center justify-center bg-[#0e1218]/80 opacity-0 transition-opacity group-hover:opacity-100">
+                                            <span className="rounded-md border border-[#3f6499] bg-bg-card px-2.5 py-1 font-mono text-[11px] text-accent-blue">
+                                                Click to enlarge
+                                            </span>
+                                        </div>
+                                    </div>
                                 </div>
+
+                                {step.actionUrl && (
+                                    <a
+                                        href={step.actionUrl}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-lg border border-[#2a3444] bg-bg-card px-3 py-2 text-xs font-semibold text-accent-blue transition-colors hover:border-[#579dff] hover:text-text-primary"
+                                    >
+                                        {step.actionLabel}
+                                    </a>
+                                )}
                             </div>
-
-                            {step.actionUrl && (
-                                <a
-                                    href={step.actionUrl}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="mt-3 w-full py-1.5 px-3 text-xs font-mono font-bold text-center rounded-[3px] bg-[#141414] hover:bg-[#1a1a1a] text-[#e0681a] border border-[#262626] hover:border-[#e0681a] transition-colors flex items-center justify-center gap-1.5"
-                                >
-                                    {step.actionLabel}
-                                </a>
-                            )}
-                        </div>
-                    ))}
-                </div>
-
-                <div className="bg-[#0e0e0e] p-4 rounded-[4px] border border-[#222222] space-y-3">
-                    <h3 className="text-xs font-bold text-white font-mono uppercase tracking-wider flex items-center gap-2">
-                        <span className="w-1.5 h-1.5 rounded-full bg-[#e0681a]" />
-                        Required GitHub Scopes (Click to Copy)
-                    </h3>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-2">
-                        {PAT_SCOPES.map((s) => (
-                            <button
-                                key={s.name}
-                                onClick={() => handleCopyScope(s.name)}
-                                className={`p-2.5 rounded-[3px] border text-left transition-all cursor-pointer ${
-                                    copiedScope === s.name
-                                        ? 'bg-[#0e1f13] border-[#22c55e] text-[#22c55e]'
-                                        : 'bg-[#111111] border-[#222222] hover:border-[#e0681a] text-white'
-                                }`}
-                            >
-                                <div className="flex items-center justify-between">
-                                    <span className="font-mono text-xs font-bold text-[#e0681a]">{s.name}</span>
-                                    <span className="text-[10px] font-mono text-[#888888]">{copiedScope === s.name ? 'Copied!' : 'Copy'}</span>
-                                </div>
-                                <div className="text-[10px] font-mono text-[#888888] mt-1 truncate">{s.desc}</div>
-                            </button>
                         ))}
                     </div>
-                </div>
-            </div>
 
-            {/* Maintainer Badge Card */}
-            <div className="cockpit-panel p-6 space-y-3">
-                <h2 className="text-sm font-bold font-mono uppercase text-white flex items-center gap-2 border-b border-[#262626] pb-3">
-                    <span className="w-2 h-2 rounded-[1px] bg-[#e0681a]" />
-                    Maintainer &ldquo;Open in Vectr&rdquo; Badge
-                </h2>
-                <p className="text-xs font-mono text-[#888888]">
-                    Add this badge to CONTRIBUTING.md so contributors jump directly to your repo&apos;s guided issues.
-                </p>
-                <div className="flex flex-col sm:flex-row gap-2">
-                    <input
-                        type="text"
-                        value={badgeRepo}
-                        onChange={(e) => setBadgeRepo(e.target.value)}
-                        placeholder="owner/repo"
-                        className="bg-[#121212] border border-[#262626] rounded-[4px] px-3 py-1.5 text-xs font-mono text-white flex-1 focus:outline-none focus:border-[#e0681a]"
-                    />
-                    <button
-                        type="button"
-                        onClick={async () => {
-                            const slug = isValidRepoSlug(badgeRepo) ? badgeRepo.trim() : 'owner/repo';
-                            const md = `[![Open in Vectr](https://img.shields.io/badge/Open_in-Vectr-f59e0b?style=for-the-badge)](https://vectropensource.me/?repo=${encodeURIComponent(slug)}&utm_source=github_badge)`;
-                            try {
-                                await navigator.clipboard.writeText(md);
-                                trackEvent('badge_copied', { repo: slug, source: 'settings' });
-                                showToast('Maintainer badge Markdown copied!', 'success');
-                            } catch {
-                                showToast('Copy failed — copy manually.', 'warning');
-                            }
-                        }}
-                        className="btn-secondary text-xs px-3.5 py-1.5 whitespace-nowrap"
-                    >
-                        Copy Markdown
-                    </button>
-                </div>
+                    <div className="space-y-3 rounded-xl border border-border-default bg-bg-shell p-4">
+                        <h3 className="flex items-center gap-2 text-sm font-semibold text-text-primary">
+                            <span className="h-1.5 w-1.5 rounded-full bg-accent-blue" />
+                            Required GitHub scopes (click to copy)
+                        </h3>
+                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 md:grid-cols-4">
+                            {PAT_SCOPES.map((s) => (
+                                <button
+                                    key={s.name}
+                                    type="button"
+                                    onClick={() => handleCopyScope(s.name)}
+                                    className={`cursor-pointer rounded-lg border p-2.5 text-left transition-colors ${
+                                        copiedScope === s.name
+                                            ? 'border-accent-emerald/50 bg-accent-emerald/10 text-accent-emerald'
+                                            : 'border-border-default bg-bg-card text-text-primary hover:border-[#3f6499]'
+                                    }`}
+                                >
+                                    <div className="flex items-center justify-between gap-2">
+                                        <span className={`font-mono text-xs font-semibold ${copiedScope === s.name ? 'text-accent-emerald' : 'text-accent-blue'}`}>{s.name}</span>
+                                        <span className="font-mono text-[10px] text-text-muted">{copiedScope === s.name ? 'Copied!' : 'Copy'}</span>
+                                    </div>
+                                    <div className="mt-1 truncate font-mono text-[10px] text-text-muted">{s.desc}</div>
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+                </section>
+
+                {/* Maintainer Badge Card */}
+                <section className="v-card space-y-3 p-5 sm:p-6">
+                    <div className="border-b border-border-subtle pb-4">
+                        <h2 className="text-base font-semibold text-text-primary">
+                            Maintainer &ldquo;Open in Vectr&rdquo; badge
+                        </h2>
+                        <p className="mt-1 text-sm text-text-secondary">
+                            Add this badge to CONTRIBUTING.md so contributors jump directly to your repo&apos;s guided issues.
+                        </p>
+                    </div>
+                    <div className="flex flex-col gap-2 sm:flex-row">
+                        <input
+                            type="text"
+                            aria-label="Repository slug for maintainer badge"
+                            value={badgeRepo}
+                            onChange={(e) => setBadgeRepo(e.target.value)}
+                            placeholder="owner/repo"
+                            className={`${fieldClass} h-[38px] flex-1 py-0 font-mono text-xs`}
+                        />
+                        <button
+                            type="button"
+                            onClick={async () => {
+                                const slug = isValidRepoSlug(badgeRepo) ? badgeRepo.trim() : 'owner/repo';
+                                const md = `[![Open in Vectr](https://img.shields.io/badge/Open_in-Vectr-f59e0b?style=for-the-badge)](https://vectropensource.me/?repo=${encodeURIComponent(slug)}&utm_source=github_badge)`;
+                                try {
+                                    await navigator.clipboard.writeText(md);
+                                    trackEvent('badge_copied', { repo: slug, source: 'settings' });
+                                    showToast('Maintainer badge Markdown copied!', 'success');
+                                } catch {
+                                    showToast('Copy failed — copy manually.', 'warning');
+                                }
+                            }}
+                            className="v-btn-secondary v-btn-sm shrink-0 whitespace-nowrap"
+                        >
+                            Copy Markdown
+                        </button>
+                    </div>
+                </section>
             </div>
 
             {selectedImage && (
-                <div onClick={() => setSelectedImage(null)} className="fixed inset-0 bg-black/90 z-50 flex items-center justify-center p-4">
-                    <div className="relative max-w-4xl w-full bg-[#0d0d0d] border border-[#e0681a]/40 rounded-[6px] overflow-hidden p-2" onClick={(e) => e.stopPropagation()}>
-                        <div className="flex items-center justify-between px-4 py-2 border-b border-[#262626]">
-                            <span className="text-xs font-mono text-[#e0681a]">GitHub Setup Screenshot Preview</span>
-                            <button onClick={() => setSelectedImage(null)} className="text-[#888888] hover:text-white p-1 cursor-pointer">
+                <div onClick={() => setSelectedImage(null)} className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4">
+                    <div className="relative w-full max-w-4xl overflow-hidden rounded-xl border border-border-default bg-bg-card p-2" onClick={(e) => e.stopPropagation()}>
+                        <div className="flex items-center justify-between border-b border-border-subtle px-4 py-2.5">
+                            <span className="font-mono text-xs text-accent-blue">GitHub setup screenshot preview</span>
+                            <button
+                                type="button"
+                                aria-label="Close preview"
+                                onClick={() => setSelectedImage(null)}
+                                className="cursor-pointer rounded-md p-1 text-text-muted transition-colors hover:bg-bg-well hover:text-text-primary"
+                            >
                                 ✕
                             </button>
                         </div>
-                        <img src={selectedImage} alt="Enlarged GitHub Setup Screenshot" className="w-full h-auto max-h-[80vh] object-contain" />
+                        <img src={selectedImage} alt="Enlarged GitHub setup screenshot" className="h-auto max-h-[80vh] w-full rounded-b-lg object-contain" />
                     </div>
                 </div>
             )}
