@@ -38,10 +38,8 @@ Thumbs.db
 *.json
 !package.json
 !package-lock.json
-!components.json
-!jsconfig.json
-!frontend/vectr-app/components.json
-!frontend/vectr-app/jsconfig.json
+!vercel.json
+!frontend/vectr-app/vercel.json
 
 # Local agent skills & instruction files (do NOT commit / expose)
 .agents/
@@ -55,7 +53,6 @@ agent.md
 *agent*.md
 
 # Production secrets (NEVER commit these)
-secrets/db_password.txt
 backend/.env.prod
 *.env.prod
 
@@ -63,5 +60,7 @@ backend/.env.prod
 *.db
 backend/vectr.db
 
-# Docker volumes and compose overrides
-docker-compose.override.yml
+# Local generated outputs
+brag-output/
+brag-output-v2/
+rsi-report/
