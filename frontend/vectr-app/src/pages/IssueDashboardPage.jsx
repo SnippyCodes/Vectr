@@ -385,11 +385,37 @@ export default function IssueDashboardPage() {
                                     </p>
                                 </div>
 
+                                {/* Quick open in browser / desktop editor */}
+                                <div className="flex flex-wrap items-center gap-2.5">
+                                    <a
+                                        href={(forkDetected && forkVscodeUrl) || `https://github.dev/${repoName}`}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="v-btn-secondary v-btn-sm"
+                                    >
+                                        Open in VS Code Web ↗
+                                    </a>
+                                    <a
+                                        href={`https://github.com/codespaces/new?hide_repo_select=true&repo=${encodeURIComponent(repoName)}`}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="v-btn-secondary v-btn-sm"
+                                    >
+                                        GitHub Codespaces ↗
+                                    </a>
+                                    <a
+                                        href={`vscode://vscode.git/clone?url=https://github.com/${repoName}.git`}
+                                        className="v-btn-secondary v-btn-sm"
+                                    >
+                                        Clone in VS Code
+                                    </a>
+                                </div>
+
                                 {/* Dark Code / Commands Well */}
                                 <div className="rounded-xl bg-bg-canvas border border-[#222b38] overflow-hidden">
                                     <div className="flex items-center justify-between px-4 py-3 border-b border-[#1d2531]">
                                         <span className="font-mono text-xs text-text-muted">{repoName} · fix/issue-{issueNumber}</span>
-                                        <div className="flex items-center gap-2">
+                                        <div className="flex items-center gap-3">
                                             <a
                                                 href={`https://github.com/${repoName}/fork`}
                                                 target="_blank"
@@ -398,16 +424,6 @@ export default function IssueDashboardPage() {
                                             >
                                                 Fork repo
                                             </a>
-                                            {forkDetected && forkVscodeUrl && (
-                                                <a
-                                                    href={forkVscodeUrl}
-                                                    target="_blank"
-                                                    rel="noopener noreferrer"
-                                                    className="font-mono text-xs text-accent-emerald hover:underline"
-                                                >
-                                                    vscode.dev ↗
-                                                </a>
-                                            )}
                                         </div>
                                     </div>
                                     <pre className="p-4 text-[13px] font-mono leading-7 text-accent-emerald overflow-x-auto select-all">
