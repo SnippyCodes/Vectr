@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { dashboardAPI, repoAPI } from '../services/api';
+import { dashboardAPI } from '../services/api';
 import { ROUTES, buildIssuePath } from '../constants';
 import { isValidRepoSlug, setPendingRepoRedirect } from '../lib/analytics';
 import CommitMap from '../components/CommitMap';
@@ -80,19 +80,10 @@ export default function DashboardPage() {
 
     useEffect(() => { refresh(); }, []);
 
-    const handleIssueClick = async (repoName, issueNum) => {
+    const handleIssueClick = (repoName, issueNum) => {
         if (!issueNum) return;
         const [org, repoSlug = ''] = repoName.split('/');
-
-        try {
-            const data = await repoAPI.getRepoIssues(org, repoSlug);
-            const targetIssue = data.issues?.find((i) => i.number.toString() === issueNum.toString());
-            navigate(buildIssuePath(org, repoSlug, issueNum), {
-                state: { issue: targetIssue || { title: `Issue #${issueNum}` }, repoName, issues: data.issues || [] },
-            });
-        } catch {
-            navigate(buildIssuePath(org, repoSlug, issueNum), { state: { repoName } });
-        }
+        navigate(buildIssuePath(org, repoSlug, issueNum), { state: { repoName } });
     };
 
     const connected = dashboard?.has_pat && !dashboard.pat_invalid;

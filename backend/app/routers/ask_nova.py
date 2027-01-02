@@ -13,18 +13,14 @@ import app.schemas as schemas
 import models
 from app.limiter import limiter
 from app.routers.billing import billing_enabled, consume_managed_quota, refund_managed_quota
+from app.routers.repos import get_github_token
+from app.services.github_fork import GitHubError, github_client, load_fork_branch
 from app.services.nova_agent import run_agent
 from app.services.ai_service import AIError, call_ai_engine, list_available_models
 from app.utils.encryption import decrypt_pat
 from app.utils.repo_analyzer import (
-    WORKSPACES_DIR,
     analyze_and_cache_repo,
-    git_auth_env,
-    run_cmd_async,
-    safe_workspace_path,
-    validate_branch_name,
     validate_repo_name,
-    validate_slug,
 )
 from app.utils.security import get_current_user
 from database import SessionLocal, get_db
@@ -385,42 +381,22 @@ async def fetch_commits(
     current_user: models.User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """Checks the local workspace for the issue branch and returns commit log messages."""
+    """Return the commits on the contributor's fork branch for this issue."""
     try:
         validated_repo = validate_repo_name(payload.repo_name)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
-
     if payload.active_issue_number <= 0:
         raise HTTPException(status_code=400, detail="Invalid issue number")
 
-    if not current_user.github_pat:
-        return schemas.FetchCommitsResponse(commits=["Setup incomplete: Unable to verify GitHub PAT. Please update your Settings."])
-
+    clean_email = current_user.email.strip().lower()
     try:
-        pat = decrypt_pat(current_user.github_pat)
-    except ValueError:
-        return schemas.FetchCommitsResponse(commits=["Setup incomplete: Stored GitHub PAT is invalid. Please update your Settings."])
+        async with github_client(get_github_token(current_user)) as client:
+            state = await load_fork_branch(client, validated_repo, payload.active_issue_number)
+    except GitHubError as exc:
+        raise HTTPException(status_code=exc.status, detail={"user_message": exc.message}) from exc
 
-    github_username = None
-    async with httpx.AsyncClient(timeout=10.0) as client:
-        try:
-            res = await client.get(
-                "https://api.github.com/user",
-                headers={"Authorization": f"Bearer {pat}", "User-Agent": "Vectr-App"},
-            )
-            if res.status_code == 200:
-                github_username = validate_slug(res.json().get("login", ""), "GitHub username")
-        except Exception as e:
-            print(f"Error verifying GitHub user for commits: {e}")
-
-        if not github_username:
-            return schemas.FetchCommitsResponse(commits=["Setup incomplete: Unable to verify GitHub PAT. Please update your Settings."])
-
-        repo_short_name = validated_repo.split("/", 1)[1]
-        fork_vscode_url = f"https://vscode.dev/github/{github_username}/{repo_short_name}"
-        clean_email = current_user.email.strip().lower()
-
+    if state.fork:
         progress = (
             db.query(models.ContributionProgress)
             .filter(
@@ -430,70 +406,17 @@ async def fetch_commits(
             )
             .first()
         )
-
-        if progress and progress.fork_status == "available":
-            fork_exists = True
-        else:
-            try:
-                fork_check = await client.get(
-                    f"https://api.github.com/repos/{github_username}/{repo_short_name}",
-                    headers={"Authorization": f"Bearer {pat}", "User-Agent": "Vectr-App"},
-                )
-                fork_exists = fork_check.status_code == 200
-            except Exception:
-                fork_exists = False
-
-            if fork_exists:
-                if progress:
-                    progress.fork_status = "available"
-                    progress.fork_vscode_url = fork_vscode_url
-                else:
-                    db.add(
-                        models.ContributionProgress(
-                            user_email=clean_email,
-                            repo_name=validated_repo,
-                            issue_number=payload.active_issue_number,
-                            fork_status="available",
-                            fork_vscode_url=fork_vscode_url,
-                        )
-                    )
-                db.commit()
-
-    if not fork_exists:
-        return schemas.FetchCommitsResponse(commits=[], fork_detected=False, fork_vscode_url=None)
-
-    os.makedirs(WORKSPACES_DIR, exist_ok=True)
-    repo_dir = safe_workspace_path(f"{github_username}_{repo_short_name}")
-    env = git_auth_env(pat)
-
-    if not os.path.exists(repo_dir):
-        clone_url = f"https://github.com/{github_username}/{repo_short_name}.git"
-        code, _, _ = await run_cmd_async(
-            ["git", "clone", clone_url, os.path.basename(repo_dir)],
-            cwd=WORKSPACES_DIR,
-            env=env,
-        )
-        if code != 0:
-            return schemas.FetchCommitsResponse(commits=[], fork_detected=True, fork_vscode_url=fork_vscode_url)
-
-    branch_name = validate_branch_name(f"fix/issue-{payload.active_issue_number}")
-    await run_cmd_async(["git", "fetch", "--all", "--prune"], cwd=repo_dir, env=env)
-
-    code, remote_branches, _ = await run_cmd_async(["git", "branch", "-r"], cwd=repo_dir)
-    if f"origin/{branch_name}" not in remote_branches:
-        return schemas.FetchCommitsResponse(commits=[], fork_detected=True, fork_vscode_url=fork_vscode_url)
-
-    code, def_branch_out, _ = await run_cmd_async(["git", "symbolic-ref", "refs/remotes/origin/HEAD"], cwd=repo_dir)
-    default_branch = "main" if code != 0 else validate_branch_name(def_branch_out.strip().split("/")[-1])
-
-    code, log_out, _ = await run_cmd_async(
-        ["git", "log", f"origin/{default_branch}..origin/{branch_name}", "--oneline"],
-        cwd=repo_dir,
-    )
-    commits = [line.strip() for line in log_out.strip().split("\n") if line.strip()] if log_out.strip() else []
+        if not progress:
+            progress = models.ContributionProgress(
+                user_email=clean_email, repo_name=validated_repo, issue_number=payload.active_issue_number,
+            )
+            db.add(progress)
+        progress.fork_status = "available"
+        progress.fork_vscode_url = state.editor_url
+        db.commit()
 
     return schemas.FetchCommitsResponse(
-        commits=commits,
-        fork_detected=True,
-        fork_vscode_url=fork_vscode_url,
+        commits=state.commits,
+        fork_detected=bool(state.fork),
+        fork_vscode_url=state.editor_url,
     )

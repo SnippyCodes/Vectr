@@ -38,7 +38,6 @@ export default function PRReadinessGrader({
     onApplyPolish,
     disabled = false,
 }) {
-    const [isPolishing, setIsPolishing] = useState(false);
     const [showBreakdown, setShowBreakdown] = useState(false);
 
     const analysis = useMemo(() => {
@@ -94,10 +93,10 @@ export default function PRReadinessGrader({
             score += 25;
             checks.push({
                 id: 'testing-proof',
-                label: 'Includes test checklist',
+                label: 'Includes a test checklist',
                 status: 'pass',
                 points: 25,
-                hint: 'Reviewers prioritize PRs that prove verification steps ran.',
+                hint: 'Tick a box only after you have run that check.',
             });
         } else if (hasChecklist || mentionsTests) {
             score += 12;
@@ -162,21 +161,20 @@ export default function PRReadinessGrader({
     const color = analysis.score >= 85 ? '#4bce97' : analysis.score >= 60 ? '#f59e0b' : '#f87171';
     const label = analysis.score >= 85 ? 'Ready to review' : analysis.score >= 60 ? 'Needs polish' : 'Incomplete';
 
+    // Only fixes structure. It never rewrites the author's text or claims that checks ran.
     const handlePolish = () => {
         if (!onApplyPolish || disabled) return;
-        setIsPolishing(true);
-        setTimeout(() => {
-            const cleanSummary = prTitle
-                .replace(/^Fix\s*#\d+:\s*/i, '')
-                .replace(/^(feat|fix|docs|refactor|chore):\s*/i, '')
-                .trim() || 'resolve contribution issue';
+        const title = prTitle.trim();
+        const hasType = /^(feat|fix|docs|refactor|perf|test|chore|style|ci)(\([^)]*\))?!?:/i.test(title);
+        const subject = title.replace(/^Fix\s*#\d+:\s*/i, '').trim();
 
-            onApplyPolish(
-                `fix: ${cleanSummary.toLowerCase()}`,
-                `## Summary\n\nResolves #${issueNumber || '1'}.\n\n## Verification\n\n- [x] Local checks passed\n- [x] Manual verification complete\n\nCloses #${issueNumber || '1'}`
-            );
-            setIsPolishing(false);
-        }, 250);
+        let body = prBody.trim();
+        if (!/^##\s/m.test(body)) body = `## Summary\n\n${body}`.trim();
+        if (!/-\s*\[[ x]\]/i.test(body)) body += '\n\n## Verification\n\n- [ ] Tests pass locally\n- [ ] Change checked manually';
+        if (issueNumber && !new RegExp(`(?:fixes|closes|resolves)\\s+#${issueNumber}\\b`, 'i').test(body)) {
+            body += `\n\nFixes #${issueNumber}`;
+        }
+        onApplyPolish(hasType || !subject ? title : `fix: ${subject}`, body);
     };
 
     return (
@@ -200,10 +198,10 @@ export default function PRReadinessGrader({
                     <button
                         type="button"
                         onClick={handlePolish}
-                        disabled={disabled || isPolishing || analysis.score === 100}
+                        disabled={disabled || analysis.score === 100}
                         className="v-btn-secondary v-btn-sm"
                     >
-                        {isPolishing ? 'Polishing...' : 'Polish draft'}
+                        Fix structure
                     </button>
                 </div>
             </div>

@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { patAPI } from '../services/api';
 import { PAT_SCOPES, PAT_TUTORIAL_STEPS, ROUTES } from '../constants';
+import { safeNextPath } from '../lib/navigation';
 import { useToast } from '../components/Toast';
 import { peekPendingRepoRedirect, trackEvent } from '../lib/analytics';
 
@@ -15,6 +16,7 @@ export default function PATPage() {
     const [selectedImage, setSelectedImage] = useState(null);
     const { user, updateUser, logout } = useAuth();
     const navigate = useNavigate();
+    const nextPath = safeNextPath(useLocation().search);
     const { showToast } = useToast();
 
     const isPatFormatValid = pat.trim().startsWith('ghp_') || pat.trim().startsWith('github_pat_');
@@ -46,10 +48,10 @@ export default function PATPage() {
         try {
             const data = await patAPI.validate(trimmed);
             updateUser({ hasPat: true, githubUsername: data.github_username });
-            trackEvent('pat_connected', { github_username: data.github_username });
+            trackEvent('pat_connected');
             showToast(`PAT validated! Connected as ${data.github_username}`, 'success');
             const pendingRepo = peekPendingRepoRedirect();
-            const target = pendingRepo ? `${ROUTES.CONTRIBUTE}?repo=${encodeURIComponent(pendingRepo)}` : ROUTES.DASHBOARD;
+            const target = nextPath || (pendingRepo ? `${ROUTES.CONTRIBUTE}?repo=${encodeURIComponent(pendingRepo)}` : ROUTES.DASHBOARD);
             setTimeout(() => navigate(target), 500);
         } catch (err) {
             setError(err.message || 'Failed to validate PAT. Please check your token permissions and try again.');
@@ -174,7 +176,7 @@ export default function PATPage() {
                             <span className="h-1.5 w-1.5 rounded-full bg-accent-blue" />
                             Scope quick reference (click any scope tag to copy)
                         </h3>
-                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 md:grid-cols-4">
+                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                             {PAT_SCOPES.map((s) => (
                                 <button
                                     key={s.name}

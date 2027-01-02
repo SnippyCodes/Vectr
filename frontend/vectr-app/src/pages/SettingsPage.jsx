@@ -270,7 +270,7 @@ export default function SettingsPage() {
                             <span className="h-1.5 w-1.5 rounded-full bg-accent-blue" />
                             Required GitHub scopes (click to copy)
                         </h3>
-                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 md:grid-cols-4">
+                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                             {PAT_SCOPES.map((s) => (
                                 <button
                                     key={s.name}

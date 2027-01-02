@@ -6,6 +6,7 @@ import { ToastProvider } from './components/Toast';
 import ErrorBoundary from './components/ErrorBoundary';
 import AppLayout from './components/AppLayout';
 import { ROUTES } from './constants';
+import { safeNextPath, withNext } from './lib/navigation';
 import { captureUrlContext, initAnalytics, peekPendingRepoRedirect, trackPageView } from './lib/analytics';
 
 import LandingPage from './pages/LandingPage';
@@ -47,10 +48,9 @@ function LoginGate() {
   const { user } = useAuth();
   const location = useLocation();
   if (!user) return <LoginPage />;
-  const next = new URLSearchParams(location.search).get('next');
-  const safeNext = next && next.startsWith('/') && !next.startsWith('//') ? next : null;
+  const safeNext = safeNextPath(location.search);
   if (safeNext === ROUTES.PRICING) return <Navigate to={ROUTES.PRICING} replace />;
-  if (!user.hasPat) return <Navigate to={ROUTES.PAT} replace />;
+  if (!user.hasPat) return <Navigate to={safeNext ? withNext(ROUTES.PAT, safeNext) : ROUTES.PAT} replace />;
   if (safeNext) return <Navigate to={safeNext} replace />;
   const repo = peekPendingRepoRedirect();
   return <Navigate to={repo ? `${ROUTES.CONTRIBUTE}?repo=${encodeURIComponent(repo)}` : ROUTES.DASHBOARD} replace />;
@@ -58,7 +58,8 @@ function LoginGate() {
 
 function ProtectedRoute({ children }) {
   const { isAuthenticated } = useAuth();
-  return isAuthenticated ? children : <Navigate to={ROUTES.LOGIN} replace />;
+  const { pathname, search } = useLocation();
+  return isAuthenticated ? children : <Navigate to={withNext(ROUTES.LOGIN, pathname + search)} replace />;
 }
 
 function AppRoutes() {

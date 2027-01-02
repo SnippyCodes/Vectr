@@ -6,6 +6,7 @@ import { ROUTES, SUPPORTED_LANGUAGES, EXPERIENCE_LEVELS, buildIssuePath } from '
 import { useToast } from '../components/Toast';
 import NovaChat from '../components/NovaChat';
 import { ListSkeleton } from '../components/Skeleton';
+import { withNext } from '../lib/navigation';
 import { consumePendingRepoRedirect, isValidRepoSlug, peekPendingRepoRedirect, trackEvent } from '../lib/analytics';
 
 const FALLBACK_ORGS = [
@@ -15,15 +16,6 @@ const FALLBACK_ORGS = [
     { name: 'vercel', description: 'Develop. Preview. Ship. Creator of Next.js', avatar_url: 'https://avatars.githubusercontent.com/u/14985020' },
     { name: 'freeCodeCamp', description: 'freeCodeCamp.org open source curriculum and apps', avatar_url: 'https://avatars.githubusercontent.com/u/9892522' },
 ];
-
-const CURATED_REPOS_BY_LANG = {
-    Python: ['pallets/flask', 'tiangolo/fastapi', 'psf/requests', 'pytest-dev/pytest'],
-    TypeScript: ['vitejs/vite', 'vercel/next.js', 'microsoft/vscode'],
-    JavaScript: ['facebook/react', 'expressjs/express', 'eslint/eslint'],
-    Rust: ['rust-lang/rust', 'tokio-rs/tokio', 'astral-sh/ruff'],
-    Go: ['gin-gonic/gin', 'spf13/cobra', 'cli/cli'],
-    All: ['pallets/flask', 'tiangolo/fastapi', 'vitejs/vite', 'facebook/react'],
-};
 
 const ISSUE_TYPES = ['All types', 'Bug', 'Documentation', 'Tests', 'Enhancement', 'Good first issue'];
 
@@ -44,8 +36,9 @@ export default function ContributePage() {
     const { showToast } = useToast();
 
     const [viewMode, setViewMode] = useState('matches'); // 'matches' | 'browser'
-    const [selectedLang, setSelectedLang] = useState('Python');
-    const [experience, setExperience] = useState(user?.experienceLevel || 'Intermediate');
+    const targetOrg = new URLSearchParams(location.search).get('org') || '';
+    const [selectedLang, setSelectedLang] = useState(targetOrg ? 'All' : 'Python');
+    const [experience, setExperience] = useState(targetOrg ? 'Any' : user?.experienceLevel || 'Intermediate');
     const [issueType, setIssueType] = useState('All types');
 
     // Curated matches mode
@@ -72,53 +65,33 @@ export default function ContributePage() {
     const [showOrgModal, setShowOrgModal] = useState(false);
     const [orgSearch, setOrgSearch] = useState('');
 
-    const fetchMatches = useCallback(async (lang = selectedLang, type = issueType) => {
+    const fetchMatches = useCallback(async () => {
         setLoadingMatches(true);
         setError('');
-        const seeds = CURATED_REPOS_BY_LANG[lang] || CURATED_REPOS_BY_LANG.All;
         try {
-            const results = await Promise.allSettled(
-                seeds.map((slug) => {
-                    const [o, r] = slug.split('/');
-                    return repoAPI.getRepoIssues(o, r).then((data) =>
-                        (data.issues || []).slice(0, 6).map((issue) => ({
-                            ...issue,
-                            repoName: slug,
-                            org: o,
-                            repo: r,
-                            typeLabel: classifyIssue(issue),
-                        }))
-                    );
-                })
-            );
-
-            const patFailed = results.some(
-                (res) => res.status === 'rejected' && /pat|token/i.test(res.reason?.message || '')
-            );
-            if (patFailed) {
-                showToast('Please set your GitHub Personal Access Token to browse live issues.', 'error');
-                navigate(ROUTES.PAT);
+            const data = await contributionAPI.findIssues({
+                language: selectedLang === 'All' ? null : selectedLang,
+                experience: experience === 'Any' ? null : experience,
+                issueType: issueType === 'All types' ? null : issueType,
+                org: targetOrg,
+            });
+            setMatches((data.issues || []).map((issue) => ({
+                ...issue,
+                repoName: issue.repo_name,
+                typeLabel: classifyIssue(issue),
+            })));
+        } catch (err) {
+            if (/\bpat\b|token/i.test(err?.message || '')) {
+                showToast('Connect a valid GitHub token to search live issues.', 'error');
+                navigate(withNext(ROUTES.PAT, location.pathname + location.search));
                 return;
             }
-
-            const combined = results
-                .filter((res) => res.status === 'fulfilled')
-                .flatMap((res) => res.value);
-
-            const filtered = type === 'All types'
-                ? combined
-                : combined.filter((i) => i.typeLabel.toLowerCase().includes(type.toLowerCase()));
-
-            setMatches(filtered.slice(0, 20));
-            if (combined.length === 0) {
-                setError('Could not load live issues right now. Check your GitHub token or try again.');
-            }
-        } catch (err) {
+            setMatches([]);
             setError(err.message || 'Failed to load matching issues.');
         } finally {
             setLoadingMatches(false);
         }
-    }, [selectedLang, issueType, navigate, showToast]);
+    }, [selectedLang, experience, issueType, targetOrg, navigate, showToast, location.pathname, location.search]);
 
     const openOrgBrowser = useCallback(async () => {
         setViewMode('browser');
@@ -145,7 +118,7 @@ export default function ContributePage() {
     useEffect(() => {
         if (!user?.email) return;
         const queryRepo = new URLSearchParams(location.search).get('repo');
-        const targetRepoSlug = isValidRepoSlug(queryRepo) ? queryRepo.trim() : peekPendingRepoRedirect();
+        const targetRepoSlug = isValidRepoSlug(queryRepo) ? queryRepo.trim() : (targetOrg ? null : peekPendingRepoRedirect());
 
         if (isValidRepoSlug(targetRepoSlug)) {
             const [orgName, repoName] = targetRepoSlug.split('/');
@@ -174,7 +147,8 @@ export default function ContributePage() {
             return;
         }
 
-        fetchMatches(selectedLang, issueType);
+        setViewMode('matches');
+        fetchMatches();
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [user?.email, location.search]);
 
@@ -231,7 +205,7 @@ export default function ContributePage() {
                         Find issues
                     </h1>
                     <p className="mt-3 text-[15px] text-text-secondary max-w-xl">
-                        Choose your stack and experience level. Nova will match you with open GitHub issues.
+                        Search open, unassigned GitHub issues by language, level and type.
                     </p>
                 </div>
                 <img
@@ -255,7 +229,7 @@ export default function ContributePage() {
                 onSubmit={(e) => {
                     e.preventDefault();
                     setViewMode('matches');
-                    fetchMatches(selectedLang, issueType);
+                    fetchMatches();
                 }}
             >
                 <label className="block">
@@ -279,6 +253,7 @@ export default function ContributePage() {
                         value={experience}
                         onChange={(e) => setExperience(e.target.value)}
                     >
+                        <option value="Any">Any level</option>
                         {EXPERIENCE_LEVELS.map((lvl) => (
                             <option key={lvl.value} value={lvl.value}>{lvl.label}</option>
                         ))}
@@ -334,7 +309,7 @@ export default function ContributePage() {
             {/* ── View switcher ── */}
             <div className="mt-8 flex flex-wrap items-center justify-between gap-4 pb-4">
                 <h2 className="text-[22px] font-bold tracking-[-0.02em] text-text-primary">
-                    {viewMode === 'matches' ? 'Recommended issues' : (selectedRepo ? `${selectedOrg?.name}/${selectedRepo.name}` : selectedOrg?.name || 'Browse repositories')}
+                    {viewMode === 'matches' ? (targetOrg ? `Open issues in ${targetOrg}` : 'Matching issues') : (selectedRepo ? `${selectedOrg?.name}/${selectedRepo.name}` : selectedOrg?.name || 'Browse repositories')}
                 </h2>
                 <div className="flex items-center gap-4">
                     {viewMode === 'matches' && (
@@ -358,7 +333,7 @@ export default function ContributePage() {
                 ) : matches.length === 0 ? (
                     <div className="v-card p-8 text-center">
                         <p className="text-sm font-medium text-text-primary">No matching issues found for this filter.</p>
-                        <p className="text-xs text-text-muted mt-1">Try switching to "All types" or pick another language, or browse any GitHub org directly.</p>
+                        <p className="text-xs text-text-muted mt-1">Try "Any level" or "All types". Many projects do not use the standard labels.</p>
                         <button type="button" className="v-btn-secondary v-btn-sm mt-4" onClick={openOrgBrowser}>
                             Browse by org
                         </button>
@@ -381,7 +356,7 @@ export default function ContributePage() {
                                 </div>
                                 <div className="flex items-center gap-6 shrink-0">
                                     <span className="text-[13px] font-medium text-text-secondary whitespace-nowrap">
-                                        {issue.typeLabel}
+                                        {issue.comments} comments · {issue.typeLabel}
                                     </span>
                                     <button
                                         type="button"
