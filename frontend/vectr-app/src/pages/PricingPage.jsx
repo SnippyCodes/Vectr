@@ -89,11 +89,16 @@ export default function PricingPage() {
             theme: { color: '#579dff' },
             handler: async (response) => {
                 try {
-                    await billingAPI.verify({
+                    const result = await billingAPI.verify({
                         razorpay_order_id: response.razorpay_order_id,
                         razorpay_payment_id: response.razorpay_payment_id,
                         razorpay_signature: response.razorpay_signature,
                     });
+                    if (!result?.verified) {
+                        showToast('Payment received and still processing. Your plan activates automatically, usually within a few minutes.', 'info');
+                        navigate(ROUTES.SETTINGS);
+                        return;
+                    }
                     trackEvent('payment_verified', { plan_key: order.plan_key, provider: 'razorpay' });
                     showToast('Payment verified! Your plan is now active.', 'success');
                     navigate(`${ROUTES.SETTINGS}?billing=success`);

@@ -69,7 +69,7 @@ class PaymentEvent(Base):
     __tablename__ = "PaymentEvent"
     event_id = Column(String(128), primary_key=True)
     event_type = Column(String(100), nullable=False)
-    outcome = Column(String(32), nullable=False)  # applied | stale | ignored
+    outcome = Column(String(32), nullable=False)  # applied | ignored | refunded | manual_review
     created_at = Column(DateTime, nullable=False)
 
 
