@@ -212,6 +212,7 @@ export default function LandingPage({ initialSection = null }) {
                         <span className="vectr-wordmark-text !text-[19px]">VECTR</span>
                     </Link>
                     <nav className="hidden md:flex items-center gap-8 text-sm text-text-secondary" aria-label="Landing">
+                        <Link to={ROUTES.PROGRAMS} className="hover:text-text-primary transition-colors">Programs</Link>
                         <a href="#workflow" className="hover:text-text-primary transition-colors">How it works</a>
                         <a href="#explorer" className="hover:text-text-primary transition-colors">Live explorer</a>
                         <Link to={ROUTES.PRICING} className="hover:text-text-primary transition-colors">Pricing</Link>

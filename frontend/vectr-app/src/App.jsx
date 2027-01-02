@@ -19,6 +19,7 @@ import DraftPRPage from './pages/DraftPRPage';
 import SettingsPage from './pages/SettingsPage';
 import GrowthPage from './pages/GrowthPage';
 import PricingPage from './pages/PricingPage';
+import ProgramsPage from './pages/ProgramsPage';
 import LegalPage from './pages/LegalPage';
 import CookieBanner from './components/CookieBanner';
 
@@ -72,6 +73,9 @@ function AppRoutes() {
       <Route path={ROUTES.EXPLORE} element={<LandingPage initialSection="explorer" />} />
       <Route path={ROUTES.LOGIN} element={<LoginGate />} />
       <Route path={ROUTES.PRICING} element={<PricingPage />} />
+      <Route element={isAuthenticated ? <AppLayout /> : undefined}>
+        <Route path={ROUTES.PROGRAMS} element={<ProgramsPage />} />
+      </Route>
       <Route path={ROUTES.TERMS} element={<LegalPage />} />
       <Route path={ROUTES.PRIVACY} element={<LegalPage />} />
       <Route path={ROUTES.COOKIES} element={<LegalPage />} />

@@ -393,3 +393,43 @@ class BillingMeResponse(BaseModel):
 
 class SponsoredVisibilityRequest(BaseModel):
     is_hidden: bool
+
+
+# Tier 8 - Open source programs
+class ProgramMilestone(BaseModel):
+    label: str
+    date: str
+
+
+class Program(BaseModel):
+    slug: str
+    name: str
+    edition: Optional[str] = None
+    summary: str
+    url: str
+    source_url: str
+    checked: Optional[str] = None
+    milestones: List[ProgramMilestone] = []
+    note: str = ""
+    projects_label: Optional[str] = None
+    projects: List[str] = []
+
+
+class GsocOrg(BaseModel):
+    name: str
+    tagline: str = ""
+    tech_tags: List[str] = []
+    topic_tags: List[str] = []
+    url: str
+    ideas_url: Optional[str] = None
+    guidance_url: Optional[str] = None
+    ai_policy_url: Optional[str] = None
+    source_url: Optional[str] = None
+    github_owner: Optional[str] = None
+    github_repo: Optional[str] = None
+
+
+class GsocOrgsResponse(BaseModel):
+    year: int
+    source_url: str
+    orgs: List[GsocOrg]

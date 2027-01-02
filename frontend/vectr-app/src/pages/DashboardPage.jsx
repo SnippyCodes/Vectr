@@ -4,6 +4,7 @@ import { dashboardAPI } from '../services/api';
 import { ROUTES, buildIssuePath } from '../constants';
 import { isValidRepoSlug, setPendingRepoRedirect } from '../lib/analytics';
 import CommitMap from '../components/CommitMap';
+import { useToast } from '../components/Toast';
 import './dashboard.css';
 
 const projects = [
@@ -59,6 +60,7 @@ function statusMeta(status) {
 
 export default function DashboardPage() {
     const navigate = useNavigate();
+    const { showToast } = useToast();
     const [dashboard, setDashboard] = useState(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
@@ -92,6 +94,20 @@ export default function DashboardPage() {
     const pulls = dashboard?.pull_requests || [];
     const rows = filter === 'In progress' ? active : filter === 'Pull requests' ? pulls : (contributions.length ? contributions : active);
     const totalCount = String(rows.length).padStart(2, '0');
+
+    async function copyForProposal() {
+        const lines = pulls.map((pr) => {
+            const title = pr.html_url ? `[${pr.issue_title}](${pr.html_url})` : pr.issue_title;
+            const date = pr.date_of_submission ? `, opened ${pr.date_of_submission}` : '';
+            return `- ${pr.repo_name}: ${title} (${pr.status}${date})`;
+        });
+        try {
+            await navigator.clipboard.writeText(`## Open source contributions\n\n${lines.join('\n')}\n`);
+            showToast('Contribution list copied as Markdown.', 'success');
+        } catch {
+            showToast('Clipboard unavailable', 'warning');
+        }
+    }
 
     function openRepo(slug) {
         if (!isValidRepoSlug(slug)) {
@@ -150,6 +166,11 @@ export default function DashboardPage() {
                 <div className="dash-section-head">
                     <h2>Your contributions</h2>
                     <div className="dash-section-meta">
+                        {pulls.length > 0 && (
+                            <button type="button" className="v-btn-secondary v-btn-sm" onClick={copyForProposal}>
+                                Copy for proposal
+                            </button>
+                        )}
                         <div className="dash-tabs" role="group" aria-label="Filter contributions">
                             {['All', 'In progress', 'Pull requests'].map((label) => (
                                 <button

@@ -213,6 +213,11 @@ export const publicAPI = {
     preview: (org, repo) => request('GET', `/public/preview/${encodeURIComponent(org)}/${encodeURIComponent(repo)}`),
 };
 
+export const programsAPI = {
+    list: () => request('GET', '/programs'),
+    gsocOrgs: () => request('GET', '/programs/gsoc/orgs'),
+};
+
 export const growthAPI = {
     metrics: () => request('GET', '/admin/growth-metrics'),
 };
