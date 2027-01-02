@@ -2,16 +2,19 @@
 
 **Open-Source Issue Discovery & AI PR Copilot**
 
-Vectr helps developers find low-congestion, high-opportunity GitHub issues, understand unfamiliar codebases with read-only AI roadmaps (**Nova**), and draft cleaner pull requests faster. Live at **[vectropensource.me](https://vectropensource.me)**.
+Vectr helps developers find low-congestion, high-opportunity GitHub issues, understand unfamiliar codebases with read-only AI roadmaps (**Nova**), and open cleaner pull requests. It also helps newcomers prepare for programs such as Google Summer of Code and European Summer of Code. Live at **[vectropensource.me](https://vectropensource.me)**.
 
 ---
 
 ## Features
 
-- **Issue Discovery & Opportunity Scoring** — Ranks live GitHub repositories by maintainer review speed and issue congestion.
+- **Issue Discovery** — Searches live, unassigned GitHub issues by language, experience level, type and organization. Repository opportunity scores are estimates based on stars and open issue counts, not measured review speed.
+- **Open Source Programs** — Key dates for GSoC 2027, ESoC information, and a searchable list of GSoC organizations with their ideas lists, contributor guides and AI policies.
+- **Project Rules** — Shows each repository's contributing guide and starts your draft from its pull request template.
 - **Nova AI Copilot** — Read-only roadmap builder with issue summaries, affected file hints, and concrete verification steps (OpenRouter + user BYOK for Groq, OpenRouter, Gemini, OpenAI, or Ollama).
-- **Draft PR Studio** — Turns your fork diff and commit history into a Conventional Commit PR title, structured body, and readiness check.
-- **Encrypted GitHub PAT Storage** — Fernet-encrypted PAT storage in Postgres.
+- **Draft PR Studio** — Reads the `fix/issue-N` branch on your fork through the GitHub API, checks the structure of your draft, and opens the pull request against the project's default branch. Vectr does not run your tests.
+- **Proposal Export** — Copies your pull requests as a Markdown list for program applications.
+- **Encrypted GitHub PAT Storage** — Fernet-encrypted in Postgres. Only the `public_repo` scope is needed.
 - **Razorpay Billing & Geo Pricing** — Free forever with BYOK; optional prepaid Pro passes (`₹249 / 30d` INR or `$9 / 30d` USD) and B2B Sponsored Repository Slots (`$99 / 30d`).
 - **Multi-Provider Auth** — Google, GitHub, and email/password sign-in via Firebase Auth + FastAPI JWTs.
 
@@ -72,6 +75,12 @@ See [DEPLOYMENT.md](DEPLOYMENT.md) for Azure Container Apps deployment and secre
 
 ---
 
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Report vulnerabilities through [SECURITY.md](SECURITY.md).
+
+---
+
 ## License
 
-MIT — built by [@SnippyCodes](https://github.com/SnippyCodes).
+[MIT](LICENSE) — built by [@SnippyCodes](https://github.com/SnippyCodes).
