@@ -10,9 +10,7 @@ from app.services.ai_service import call_ai_engine  # noqa: E402
 from app.utils.encryption import decrypt_pat, encrypt_pat  # noqa: E402
 from app.utils.repo_analyzer import (  # noqa: E402
     WORKSPACES_DIR,
-    git_auth_env,
     safe_workspace_path,
-    validate_branch_name,
     validate_repo_name,
     validate_slug,
 )
@@ -134,16 +132,11 @@ def test_encryption_never_falls_back_to_ciphertext():
 
 def test_repo_analyzer_rejects_injection_and_path_traversal():
     assert validate_repo_name("fastapi/fastapi") == "fastapi/fastapi"
-    assert validate_branch_name("fix/issue-42_test") == "fix/issue-42_test"
     assert validate_slug("octocat", "org") == "octocat"
 
     for bad_repo in ["owner/repo;rm -rf /", "../etc/passwd", "owner/repo$(id)", "--upload-pack=evil/repo", "onlyonepart"]:
         with pytest.raises(ValueError):
             validate_repo_name(bad_repo)
-
-    for bad_branch in ["-u=evil", "feat..main", "branch;whoami", "feat/foo bar"]:
-        with pytest.raises(ValueError):
-            validate_branch_name(bad_branch)
 
     # Path traversal containment
     good_dir = safe_workspace_path("owner__repo")
@@ -151,10 +144,6 @@ def test_repo_analyzer_rejects_injection_and_path_traversal():
     with pytest.raises(ValueError):
         safe_workspace_path("../escape")
 
-    env = git_auth_env("ghp_secret123")
-    assert env["GIT_CONFIG_COUNT"] == "1"
-    assert env["GIT_TERMINAL_PROMPT"] == "0"
-    assert env["GIT_CONFIG_VALUE_0"].startswith("AUTHORIZATION: basic ")
 
 
 def test_ai_service_rotates_on_429_rate_limit():
@@ -236,6 +225,7 @@ def test_public_preview_validation_caching_and_featured(client):
     body = first.json()
     assert body["cached"] is False
     assert body["opportunity_score"] > 0
+    assert "review_time" not in body and "acceptance_chance" not in body["issues"][0]
     assert len(body["issues"]) == 1
     assert body["issues"][0]["difficulty"] == "Beginner"
 

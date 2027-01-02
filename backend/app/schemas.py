@@ -56,6 +56,7 @@ class PullRequestItem(BaseModel):
     issue_title: str
     date_of_submission: str
     status: str
+    html_url: Optional[str] = None
 
 
 class CommitMapData(BaseModel):
@@ -65,7 +66,6 @@ class CommitMapData(BaseModel):
 
 
 class DashboardStats(BaseModel):
-    pr_readiness_avg: int = 0
     total_contributions: int = 0
     streak_days: int = 0
     active_issues_count: int = 0
@@ -110,7 +110,6 @@ class RepoItem(BaseModel):
     stars: int = 0
     opportunity_score: Optional[int] = 0
     congestion_level: Optional[str] = None
-    estimated_review_time: Optional[str] = None
 
 
 class IssueItem(BaseModel):
@@ -121,8 +120,24 @@ class IssueItem(BaseModel):
     body: Optional[str] = None
     labels: List[str] = []
     difficulty: Optional[str] = None
-    merge_probability: Optional[str] = None
     is_unclaimed: Optional[bool] = True
+
+
+class IssueMatch(IssueItem):
+    repo_name: str
+    stars: int = 0
+    comments: int = 0
+
+
+class IssueMatchResponse(BaseModel):
+    issues: List[IssueMatch]
+
+
+class RepoGuidelines(BaseModel):
+    contributing_url: Optional[str] = None
+    code_of_conduct_url: Optional[str] = None
+    pr_template_url: Optional[str] = None
+    pr_template: Optional[str] = None
 
 
 class RepoListResponse(BaseModel):
@@ -255,8 +270,8 @@ class SubmitPRRequest(BaseModel):
     user_email: Optional[str] = None
     repo_name: str
     issue_number: int
-    title: str
-    body: str
+    title: str = Field(min_length=1, max_length=256)
+    body: str = Field(max_length=65536)
 
 
 class PublicIssueItem(BaseModel):
@@ -264,7 +279,6 @@ class PublicIssueItem(BaseModel):
     title: str
     labels: List[str] = []
     difficulty: str
-    acceptance_chance: str
     comments: int = 0
     html_url: str
 
@@ -277,7 +291,6 @@ class PublicRepoPreviewResponse(BaseModel):
     open_issues_count: int
     opportunity_score: int
     congestion: str
-    review_time: str
     cached: bool = False
     issues: List[PublicIssueItem] = []
 

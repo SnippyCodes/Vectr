@@ -2,32 +2,32 @@ import { restoreConversation } from '../services/aiInputs';
 import { useState, useEffect } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { useParams, useLocation, useNavigate } from 'react-router-dom';
+import { Link, useParams, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { ROUTES } from '../constants';
 import { useToast } from '../components/Toast';
 import NovaChat from '../components/NovaChat';
 import PRReadinessGrader from '../components/PRReadinessGrader';
-import { contributionAPI, novaAPI, progressAPI } from '../services/api';
+import { contributionAPI, novaAPI, progressAPI, repoAPI } from '../services/api';
+import { useIssue } from '../lib/useIssue';
 import { trackEvent } from '../lib/analytics';
 
 export default function DraftPRPage() {
     const { org, repo, issueNumber } = useParams();
     const location = useLocation();
-    const navigate = useNavigate();
     const { user } = useAuth();
     const { showToast } = useToast();
 
-    const issue = location.state?.issue || {};
+    const { issue } = useIssue(location.state?.issue, org, repo, issueNumber);
     const repoName = location.state?.repoName || `${org}/${repo}`;
 
     const [testResults, setTestResults] = useState(location.state?.testResults || '');
     const [codeChanges, setCodeChanges] = useState('');
     const [codeDiff, setCodeDiff] = useState('');
-    const [prTitle, setPrTitle] = useState(`Fix #${issueNumber}: ${issue.title || ''}`);
-    const [prBody, setPrBody] = useState(
-        `## Summary\n\nFixes #${issueNumber}\n\n## Verification\n\n- [ ] Unit tests pass\n- [ ] Manual testing done\n\nCloses #${issueNumber}`
-    );
+    const [editedTitle, setPrTitle] = useState(null);
+    const prTitle = editedTitle ?? (issue.title ? `fix: ${issue.title}` : '');
+    const defaultBody = `## Summary\n\n\n\n## Verification\n\n- [ ] Unit tests pass\n- [ ] Manual testing done\n\nFixes #${issueNumber}`;
+    const [prBody, setPrBody] = useState(defaultBody);
     const [tab, setTab] = useState('markdown'); // 'markdown' | 'preview'
     const [sending, setSending] = useState(false);
     const [sent, setSent] = useState(false);
@@ -37,6 +37,9 @@ export default function DraftPRPage() {
     const [chatMessages, setChatMessages] = useState([]);
     const [hasExistingPR, setHasExistingPR] = useState(null);
     const [commits, setCommits] = useState([]);
+    const [baseBranch, setBaseBranch] = useState('');
+    const [forkError, setForkError] = useState('');
+    const [submitted, setSubmitted] = useState(null);
 
     useEffect(() => {
         if (!user?.email || !repoName || !issueNumber) return;
@@ -51,6 +54,13 @@ export default function DraftPRPage() {
                     if (saved.pr_body) setPrBody(saved.pr_body);
                 } else {
                     setHasExistingPR(false);
+                    // Start from the project's own template when it has one.
+                    repoAPI.getGuidelines(org, repo)
+                        .then(({ pr_template: template }) => {
+                            if (!isMounted || !template?.trim()) return;
+                            setPrBody((current) => (current === defaultBody ? `Fixes #${issueNumber}\n\n${template.trim()}` : current));
+                        })
+                        .catch(() => { /* keep the default body */ });
                 }
                 if (saved?.test_results) setTestResults(saved.test_results);
                 try {
@@ -63,18 +73,18 @@ export default function DraftPRPage() {
         setIsLoadingDiff(true);
         contributionAPI.getDiff(repoName, issueNumber)
             .then((res) => {
-                if (isMounted && res.diff_stat) setCodeChanges(res.diff_stat);
-                if (isMounted && res.diff_patch) setCodeDiff(res.diff_patch);
+                if (!isMounted) return;
+                setCodeChanges(res.diff_stat || '');
+                setCodeDiff(res.diff_patch || '');
+                setCommits(res.commits || []);
+                setBaseBranch(res.base || '');
+                setForkError(res.fork_detected ? '' : 'No fork of this repository was found on your GitHub account.');
             })
-            .catch((err) => console.error('Failed to fetch diff:', err))
+            .catch((err) => { if (isMounted) setForkError(err.message || 'Could not load your branch from GitHub.'); })
             .finally(() => { if (isMounted) setIsLoadingDiff(false); });
 
-        novaAPI.fetchCommits(repoName, issueNumber)
-            .then((data) => { if (isMounted && data.commits) setCommits(data.commits); })
-            .catch((err) => console.error('Failed to fetch commits:', err));
-
         return () => { isMounted = false; };
-    }, [user?.email, repoName, issueNumber]);
+    }, [user?.email, repoName, issueNumber, org, repo, defaultBody]);
 
     const handleRefreshTestingSteps = async () => {
         setIsRefreshingTestingSteps(true);
@@ -130,11 +140,11 @@ export default function DraftPRPage() {
         }
         setSending(true);
         try {
-            await contributionAPI.submitPR(repoName, issueNumber, prTitle, prBody);
+            const result = await contributionAPI.submitPR(repoName, issueNumber, prTitle, prBody);
             setSent(true);
             trackEvent('pr_submitted', { repo: repoName, issue_number: parseInt(issueNumber, 10) });
-            showToast('Pull Request submitted successfully!', 'success');
-            setTimeout(() => navigate(ROUTES.DASHBOARD), 2000);
+            setSubmitted(result);
+            showToast(result.already_open ? 'This branch already has an open pull request.' : 'Pull request opened on GitHub.', 'success');
         } catch (err) {
             showToast(err.message || 'Failed to submit PR', 'error');
         } finally {
@@ -205,8 +215,15 @@ export default function DraftPRPage() {
                         <polyline points="20 6 9 17 4 12" />
                     </svg>
                     <div>
-                        <p className="text-accent-emerald font-semibold text-sm">Pull request submitted</p>
-                        <p className="text-text-secondary text-xs mt-0.5">Redirecting to dashboard...</p>
+                        <p className="text-accent-emerald font-semibold text-sm">
+                            {submitted?.already_open ? 'A pull request was already open for this branch' : 'Pull request opened'}
+                        </p>
+                        <p className="text-text-secondary text-xs mt-0.5 flex flex-wrap gap-3">
+                            {submitted?.html_url && (
+                                <a href={submitted.html_url} target="_blank" rel="noopener noreferrer" className="text-accent-blue hover:underline">View on GitHub ↗</a>
+                            )}
+                            <Link to={ROUTES.DASHBOARD} className="text-accent-blue hover:underline">Back to dashboard</Link>
+                        </p>
                     </div>
                 </div>
             )}
@@ -304,12 +321,11 @@ export default function DraftPRPage() {
                                 prBody={prBody}
                                 codeDiff={codeDiff || codeChanges}
                                 issueNumber={issueNumber}
-                                repoName={repoName}
                                 disabled={isLocked}
                                 onApplyPolish={(newTitle, newBody) => {
                                     setPrTitle(newTitle);
                                     setPrBody(newBody);
-                                    showToast('PR draft polished.', 'success');
+                                    showToast('Structure fixed. Review it before submitting.', 'success');
                                     if (user?.email && repoName && issueNumber) {
                                         progressAPI.save({
                                             repo_name: repoName,
@@ -336,7 +352,7 @@ export default function DraftPRPage() {
                             </div>
                             <div>
                                 <dt className="text-xs text-text-muted mb-1">Base</dt>
-                                <dd className="font-mono text-[13px] text-text-primary">main</dd>
+                                <dd className="font-mono text-[13px] text-text-primary">{baseBranch || 'Repository default'}</dd>
                             </div>
                             <div>
                                 <dt className="text-xs text-text-muted mb-1">Compare</dt>
@@ -345,14 +361,13 @@ export default function DraftPRPage() {
                         </dl>
 
                         <div className="pt-4 border-t border-[#222a38] space-y-2.5">
-                            <div className="flex items-center gap-2 font-mono text-xs text-accent-emerald">
-                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                                    <polyline points="20 6 9 17 4 12" />
-                                </svg>
-                                <span>{testResults ? 'Tests complete' : 'Ready to review'}</span>
-                            </div>
+                            <p className={`font-mono text-xs ${commits.length ? 'text-accent-emerald' : 'text-text-muted'}`}>
+                                {isLoadingDiff ? 'Checking your branch...' : forkError || (commits.length
+                                    ? `${commits.length} commit${commits.length === 1 ? '' : 's'} ready on your branch`
+                                    : 'No commits found on this branch yet')}
+                            </p>
                             <p className="text-xs text-text-secondary leading-relaxed">
-                                Check your changes on GitHub before submitting the pull request.
+                                Vectr does not run your tests. Run them yourself before submitting.
                             </p>
                         </div>
 

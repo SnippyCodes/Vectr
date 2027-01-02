@@ -1,4 +1,5 @@
 from datetime import datetime, timedelta
+import asyncio
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import func
 from sqlalchemy.orm import Session
@@ -7,6 +8,7 @@ import httpx
 import app.schemas as schemas
 import models
 from app.limiter import limiter
+from app.services.github_fork import issue_branch
 from app.utils.encryption import decrypt_pat
 from app.utils.security import get_current_user
 from database import get_db
@@ -22,6 +24,22 @@ def _compute_streak_days(commit_map: list) -> int:
         elif streak > 0:
             break
     return streak
+
+
+_MAX_PR_LOOKUPS = 30
+
+
+async def _find_pull_request(client: httpx.AsyncClient, headers: dict, login: str, contrib) -> dict | None:
+    try:
+        res = await client.get(
+            f"https://api.github.com/repos/{contrib.repo_name}/pulls",
+            params={"head": f"{login}:{issue_branch(contrib.issue_number)}", "state": "all"},
+            headers=headers,
+        )
+        found = res.json() if res.status_code == 200 else []
+        return found[0] if found else None
+    except (httpx.HTTPError, ValueError):
+        return None
 
 
 @routes.get("/dashboard", response_model=schemas.MainDashboardResponse)
@@ -58,7 +76,7 @@ async def user_dashboard(
     }
 
     try:
-        async with httpx.AsyncClient(timeout=15.0) as client:
+        async with httpx.AsyncClient(timeout=15.0, follow_redirects=True) as client:
             profile_res = await client.get("https://api.github.com/user", headers=headers)
             profile_res.raise_for_status()
             github_username = profile_res.json().get("login", "Unknown")
@@ -111,6 +129,20 @@ async def user_dashboard(
             working_issues = []
             pull_requests = []
 
+            submitted = [c for c in db_contributions if c.pr_sent][-_MAX_PR_LOOKUPS:]
+            lookups = await asyncio.gather(
+                *(_find_pull_request(client, headers, github_username, c) for c in submitted)
+            )
+            live_prs = {c.id: pr for c, pr in zip(submitted, lookups) if pr}
+            for contrib in submitted:
+                pr = live_prs.get(contrib.id)
+                if pr:
+                    contrib.status = "Accepted" if pr.get("merged_at") else "Rejected" if pr.get("state") == "closed" else "Waiting"
+                elif (contrib.status or "").lower() == "done":
+                    contrib.status = "Submitted"
+            if db.dirty:
+                db.commit()
+
             for contrib in db_contributions:
                 my_contributions.append(
                     schemas.ContributionItem(
@@ -131,42 +163,17 @@ async def user_dashboard(
                         )
                     )
 
-                if contrib.pr_sent and contrib.status and contrib.status.lower() in ["waiting", "submitted", "in review", "done"]:
-                    try:
-                        pr_head = f"{github_username}:fix/issue-{contrib.issue_number}"
-                        pr_res = await client.get(
-                            f"https://api.github.com/repos/{contrib.repo_name}/pulls",
-                            params={"head": pr_head, "state": "all"},
-                            headers=headers,
-                        )
-                        if pr_res.status_code == 200:
-                            prs = pr_res.json()
-                            if prs:
-                                pr_data = prs[0]
-                                if pr_data.get("merged_at"):
-                                    contrib.status = "Accepted"
-                                    db.commit()
-                                elif pr_data.get("state") == "closed":
-                                    contrib.status = "Rejected"
-                                    db.commit()
-                                else:
-                                    contrib.status = "Waiting"
-                                    db.commit()
-                            elif contrib.status.lower() == "done":
-                                contrib.status = "Submitted"
-                                db.commit()
-                    except Exception as e:
-                        print(f"Error checking PR status for {contrib.repo_name} #{contrib.issue_number}: {e}")
-
                 if contrib.pr_sent or (
                     contrib.status and contrib.status.lower() in ["waiting", "submitted", "in review", "accepted", "rejected", "done"]
                 ):
                     display_status = contrib.status or "Unknown"
+                    live_pr = live_prs.get(contrib.id) or {}
                     pull_requests.append(
                         schemas.PullRequestItem(
                             repo_name=contrib.repo_name,
                             issue_title=f"#{contrib.issue_number}: {contrib.issue_title}",
-                            date_of_submission="Recent",
+                            date_of_submission=(live_pr.get("created_at") or "")[:10],
+                            html_url=live_pr.get("html_url"),
                             status=display_status.capitalize()
                             if display_status.lower() not in ["in progress", "in review", "currently working"]
                             else display_status.title(),
@@ -175,7 +182,6 @@ async def user_dashboard(
 
         total_commits = sum(d.count for d in commit_map)
         stats = schemas.DashboardStats(
-            pr_readiness_avg=92 if pull_requests else (78 if working_issues else 0),
             total_contributions=total_commits + len(pull_requests),
             streak_days=_compute_streak_days(commit_map),
             active_issues_count=len(working_issues),

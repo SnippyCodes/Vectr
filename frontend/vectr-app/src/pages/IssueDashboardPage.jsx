@@ -4,8 +4,9 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { useParams, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { novaAPI, progressAPI } from '../services/api';
+import { novaAPI, progressAPI, repoAPI } from '../services/api';
 import { buildDraftPRPath } from '../constants';
+import { useIssue } from '../lib/useIssue';
 import { useToast } from '../components/Toast';
 import NovaChat from '../components/NovaChat';
 
@@ -23,7 +24,7 @@ export default function IssueDashboardPage() {
     const { user } = useAuth();
     const { showToast } = useToast();
 
-    const issue = location.state?.issue || {};
+    const { issue, ready: issueReady } = useIssue(location.state?.issue, org, repo, issueNumber);
     const repoName = location.state?.repoName || `${org}/${repo}`;
     const allIssues = location.state?.issues || [];
 
@@ -31,6 +32,7 @@ export default function IssueDashboardPage() {
     const [issueSummary, setIssueSummary] = useState('');
     const [finalApproach, setFinalApproach] = useState('');
     const [commits, setCommits] = useState([]);
+    const [guidelines, setGuidelines] = useState(null);
     const [forkDetected, setForkDetected] = useState(false);
     const [forkVscodeUrl, setForkVscodeUrl] = useState(null);
     const [testResults, setTestResults] = useState('');
@@ -50,6 +52,15 @@ export default function IssueDashboardPage() {
     );
 
     useEffect(() => {
+        let active = true;
+        repoAPI.getGuidelines(org, repo)
+            .then((data) => { if (active) setGuidelines(data); })
+            .catch(() => { if (active) setGuidelines(null); });
+        return () => { active = false; };
+    }, [org, repo]);
+
+    useEffect(() => {
+        if (!issueReady) return undefined;
         let cancelled = false;
         const fetchSummary = async () => {
             setSummarizing(true);
@@ -68,8 +79,10 @@ export default function IssueDashboardPage() {
                     try {
                         setChatMessages(restoreConversation(saved.chat_history));
                     } catch { /* ignore */ }
-                    setSummarizing(false);
-                    return;
+                    if (saved.issue_summary) {
+                        setSummarizing(false);
+                        return;
+                    }
                 }
             } catch (err) {
                 console.error('Failed to load progress:', err);
@@ -108,7 +121,7 @@ export default function IssueDashboardPage() {
         };
         fetchSummary();
         return () => { cancelled = true; };
-    }, [repoName, issueNumber, issue.title, issue.body, repo, user?.email]);
+    }, [repoName, issueNumber, issue.title, issue.body, repo, user?.email, issueReady]);
 
     useEffect(() => {
         if (!user?.email || !repoName || !issueNumber) return;
@@ -128,13 +141,13 @@ export default function IssueDashboardPage() {
     }, [user?.email, repoName, issueNumber]);
 
     useEffect(() => {
-        if (!user?.email || !repoName || !issueNumber) return;
+        if (!user?.email || !repoName || !issueNumber || !issueReady) return;
         const timeout = setTimeout(() => {
             progressAPI.save({
                 repo_name: repoName,
                 issue_number: parseInt(issueNumber, 10),
                 issue_title: issue.title || `Issue #${issueNumber}`,
-                issue_summary: issueSummary,
+                issue_summary: summaryError ? '' : issueSummary,
                 final_approach: finalApproach,
                 git_commands: gitCommands,
                 test_results: testResults,
@@ -142,7 +155,7 @@ export default function IssueDashboardPage() {
             }).catch((e) => console.error('Auto-save failed', e));
         }, 5000);
         return () => clearTimeout(timeout);
-    }, [issueSummary, finalApproach, gitCommands, testResults, chatMessages, user?.email, repoName, issueNumber, issue.title]);
+    }, [issueSummary, summaryError, finalApproach, gitCommands, testResults, chatMessages, user?.email, repoName, issueNumber, issue.title, issueReady]);
 
     const saveProgress = async () => {
         if (!user?.email) return;
@@ -152,7 +165,7 @@ export default function IssueDashboardPage() {
                 repo_name: repoName,
                 issue_number: parseInt(issueNumber, 10),
                 issue_title: issue.title || `Issue #${issueNumber}`,
-                issue_summary: issueSummary,
+                issue_summary: summaryError ? '' : issueSummary,
                 final_approach: finalApproach,
                 git_commands: gitCommands,
                 test_results: testResults,
@@ -270,6 +283,21 @@ export default function IssueDashboardPage() {
                         className="hidden sm:block w-full max-w-[230px] h-auto shrink-0"
                     />
                 </div>
+            </section>
+
+            {/* ── Project rules ── */}
+            <section className="mt-6 v-card p-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm" aria-label="Project rules">
+                <span className="font-semibold text-text-primary">Before you start</span>
+                {[
+                    ['Contributing guide', guidelines?.contributing_url],
+                    ['PR template', guidelines?.pr_template_url],
+                    ['Code of conduct', guidelines?.code_of_conduct_url],
+                ].filter(([, url]) => url).map(([label, url]) => (
+                    <a key={label} href={url} target="_blank" rel="noopener noreferrer" className="text-accent-blue hover:underline">{label} ↗</a>
+                ))}
+                <span className="text-xs text-text-muted">
+                    Check whether the issue is taken, and whether the project limits AI-assisted contributions.
+                </span>
             </section>
 
             {/* ── Main 2-Column Studio Grid ── */}

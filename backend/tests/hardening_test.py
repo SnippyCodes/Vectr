@@ -11,7 +11,7 @@ from sqlalchemy import create_engine, inspect, text
 import models
 from app.bind_firebase_identity import bind_reviewed_identity
 from app.main import app, initialize_schema
-from app.utils.repo_analyzer import _static_test_inventory, get_readme_content
+from app.utils.repo_analyzer import get_readme_content
 from database import SessionLocal, engine
 from tests.conftest import require_test_engine
 
@@ -137,4 +137,3 @@ def test_checkout_links_are_skipped(tmp_path):
     except OSError as exc:
         pytest.skip(f"File symlinks unavailable: {exc}")
     assert get_readme_content(str(checkout)) == "No README content found."
-    assert "package.json" not in _static_test_inventory(str(checkout))

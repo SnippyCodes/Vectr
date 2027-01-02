@@ -7,7 +7,7 @@ from fastapi import APIRouter, HTTPException, Request
 
 import app.schemas as schemas
 from app.limiter import limiter
-from app.routers.repos import compute_issue_opportunity, compute_repo_opportunity
+from app.routers.repos import compute_issue_difficulty, compute_repo_opportunity
 from app.utils.repo_analyzer import validate_slug
 
 routes = APIRouter(prefix="/public", tags=["Public Exploration"])
@@ -89,7 +89,7 @@ async def preview_public_repo(request: Request, org: str, repo: str):
         headers["Authorization"] = f"Bearer {server_token}"
 
     try:
-        async with httpx.AsyncClient(timeout=12.0) as client:
+        async with httpx.AsyncClient(timeout=12.0, follow_redirects=True) as client:
             repo_res = await client.get(f"https://api.github.com/repos/{full_name}", headers=headers)
             if repo_res.status_code == 404:
                 raise HTTPException(status_code=404, detail=f"Repository '{full_name}' not found on GitHub.")
@@ -113,21 +113,19 @@ async def preview_public_repo(request: Request, org: str, repo: str):
 
     stars = repo_data.get("stargazers_count", 0)
     open_issues_count = repo_data.get("open_issues_count", 0)
-    opp_score, congestion, review_time = compute_repo_opportunity(stars, open_issues_count)
+    opp_score, congestion = compute_repo_opportunity(stars, open_issues_count)
 
     formatted_issues = []
     for item in issues_json:
         if "pull_request" in item:
             continue
         labels = [lbl.get("name", "") for lbl in item.get("labels", []) if lbl.get("name")]
-        diff, acceptance = compute_issue_opportunity(labels, item.get("body") or "")
         formatted_issues.append(
             schemas.PublicIssueItem(
                 number=item["number"],
                 title=item.get("title", ""),
                 labels=labels[:4],
-                difficulty=diff,
-                acceptance_chance=acceptance,
+                difficulty=compute_issue_difficulty(labels, item.get("body") or ""),
                 comments=item.get("comments", 0),
                 html_url=item.get("html_url", f"https://github.com/{full_name}/issues/{item['number']}"),
             )
@@ -143,7 +141,6 @@ async def preview_public_repo(request: Request, org: str, repo: str):
         open_issues_count=open_issues_count,
         opportunity_score=opp_score,
         congestion=congestion,
-        review_time=review_time,
         cached=False,
         issues=formatted_issues,
     )

@@ -70,6 +70,9 @@ async function request(method, path, { body, headers: extraHeaders = {}, timeout
     if (detail?.ai_error) {
         throw { status, message: AI_MESSAGES[detail.ai_error] || AI_MESSAGES.provider_error };
     }
+    if (typeof detail?.user_message === 'string') {
+        throw { status, message: detail.user_message };
+    }
     const isPatError = typeof detail === 'string' && /\bpat\b|personal access token/i.test(detail);
     const message = isPatError
         ? 'PAT is missing, invalid, or lacks required permissions.'
@@ -117,6 +120,14 @@ export const contributionAPI = {
         const qs = params.toString();
         return request('GET', `/contribution/start${qs ? `?${qs}` : ''}`);
     },
+    findIssues: ({ language, experience, issueType, org }) => {
+        const params = new URLSearchParams();
+        if (language) params.append('language', language);
+        if (experience) params.append('experience', experience);
+        if (issueType) params.append('issue_type', issueType);
+        if (org) params.append('org', org);
+        return request('GET', `/contribution/issues?${params}`);
+    },
     submitPR: (repoName, issueNumber, title, body) =>
         request('POST', '/contribution/submit-pr', {
             body: { repo_name: repoName, issue_number: parseInt(issueNumber, 10), title, body },
@@ -133,6 +144,10 @@ export const repoAPI = {
     },
     getRepoIssues: (orgName, repoName) =>
         request('GET', `/repos/${encodeURIComponent(orgName)}/${encodeURIComponent(repoName)}/issues`),
+    getIssue: (orgName, repoName, number) =>
+        request('GET', `/repos/${encodeURIComponent(orgName)}/${encodeURIComponent(repoName)}/issues/${encodeURIComponent(number)}`),
+    getGuidelines: (orgName, repoName) =>
+        request('GET', `/repos/${encodeURIComponent(orgName)}/${encodeURIComponent(repoName)}/guidelines`),
 };
 
 // ═══════════════════════════════════════════════════════════════════

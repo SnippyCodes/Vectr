@@ -6,52 +6,17 @@ import { useToast } from '../components/Toast';
 import { isValidRepoSlug, setPendingRepoRedirect, trackEvent } from '../lib/analytics';
 import './landing.css';
 
-const CURATED_SAMPLES = {
-    'tiangolo/fastapi': {
-        full_name: 'tiangolo/fastapi',
-        description: 'FastAPI framework, high performance, easy to learn, fast to code, ready for production',
-        language: 'Python',
-        opportunity_score: 78,
-        congestion: 'Moderate',
-        review_time: '< 3 days',
-        issues: [
-            { number: 11204, title: 'Docs: Clarify background tasks dependency cleanup behavior', labels: ['docs', 'good first issue'], difficulty: 'Beginner', acceptance_chance: 'High (96%)' },
-            { number: 11188, title: 'Add explicit type hints example for custom APIRoute subclasses', labels: ['enhancement', 'typing'], difficulty: 'Intermediate', acceptance_chance: 'Moderate (72%)' },
-        ],
-    },
-    'pallets/flask': {
-        full_name: 'pallets/flask',
-        description: 'The Python micro framework for building web applications.',
-        language: 'Python',
-        opportunity_score: 83,
-        congestion: 'Low',
-        review_time: '< 48 hours',
-        issues: [
-            { number: 5492, title: 'Improve error message when CLI app factory returns None', labels: ['bug', 'good first issue'], difficulty: 'Beginner', acceptance_chance: 'High (96%)' },
-        ],
-    },
-    'vitejs/vite': {
-        full_name: 'vitejs/vite',
-        description: 'Next generation frontend tooling. It is fast.',
-        language: 'TypeScript',
-        opportunity_score: 74,
-        congestion: 'Moderate',
-        review_time: '< 3 days',
-        issues: [
-            { number: 19201, title: 'docs: document SSR CSS preload behavior in multi-page builds', labels: ['documentation'], difficulty: 'Beginner', acceptance_chance: 'High (92%)' },
-        ],
-    },
-};
+const EXAMPLE_REPOS = ['fastapi/fastapi', 'pallets/flask', 'vitejs/vite'];
 
 const STORY_STEPS = [
     {
         num: '01',
         tag: 'DISCOVER',
         title: 'Skip the 50-PR dogpile.',
-        body: 'Vectr ranks live GitHub repositories by maintainer review speed and issue congestion, so your first pull request actually gets seen.',
+        body: 'Vectr searches live GitHub issues that nobody is assigned to, by language, level and type, and estimates how crowded each repository is.',
         illus: '/figma/illus-discover.svg',
         previewTitle: 'Matched issues',
-        previewMeta: 'Python · Intermediate',
+        previewMeta: 'Example',
         lines: [
             { prefix: 'pallets/flask #5492', text: 'CLI error message when app factory returns None', tone: 'blue' },
             { prefix: 'tiangolo/fastapi #11204', text: 'Clarify background task dependency cleanup', tone: 'emerald' },
@@ -80,7 +45,7 @@ const STORY_STEPS = [
         previewMeta: 'Closes #4920',
         lines: [
             { prefix: 'TITLE', text: 'docs: fix broken tutorial link and add curl note', tone: 'blue' },
-            { prefix: 'STATUS', text: 'Tests complete · Ready for GitHub review', tone: 'emerald' },
+            { prefix: 'STATUS', text: '3 commits ready · Review before submitting', tone: 'emerald' },
         ],
     },
 ];
@@ -104,8 +69,8 @@ export default function LandingPage({ initialSection = null }) {
     const stepRefs = useRef([]);
 
     const [activeStep, setActiveStep] = useState(0);
-    const [repoInput, setRepoInput] = useState('tiangolo/fastapi');
-    const [preview, setPreview] = useState(CURATED_SAMPLES['tiangolo/fastapi']);
+    const [repoInput, setRepoInput] = useState(EXAMPLE_REPOS[0]);
+    const [preview, setPreview] = useState(null);
     const [loadingPreview, setLoadingPreview] = useState(false);
     const [previewError, setPreviewError] = useState('');
     const [badgeRepo, setBadgeRepo] = useState('owner/repo');
@@ -190,7 +155,7 @@ export default function LandingPage({ initialSection = null }) {
     const handleInspectRepo = useCallback(async (slug) => {
         const cleaned = (slug || '').trim();
         if (!isValidRepoSlug(cleaned)) {
-            setPreviewError('Enter a valid repository in owner/repo format (e.g., tiangolo/fastapi).');
+            setPreviewError('Enter a valid repository in owner/repo format (e.g., fastapi/fastapi).');
             return;
         }
         setRepoInput(cleaned);
@@ -201,11 +166,20 @@ export default function LandingPage({ initialSection = null }) {
         try {
             setPreview(await publicAPI.preview(org, repo));
         } catch (err) {
-            if (CURATED_SAMPLES[cleaned]) setPreview(CURATED_SAMPLES[cleaned]);
-            else setPreviewError(err.message || 'Unable to load public repository preview right now.');
+            setPreview(null);
+            setPreviewError(err.message || 'Unable to load public repository preview right now.');
         } finally {
             setLoadingPreview(false);
         }
+    }, []);
+
+    useEffect(() => {
+        let active = true;
+        const [org, repo] = EXAMPLE_REPOS[0].split('/');
+        publicAPI.preview(org, repo)
+            .then((data) => { if (active) setPreview((current) => current || data); })
+            .catch(() => { /* the visitor can still search */ });
+        return () => { active = false; };
     }, []);
 
     const handleStartWithRepo = (repoName, issueNumber = null) => {
@@ -360,7 +334,7 @@ export default function LandingPage({ initialSection = null }) {
                         </div>
 
                         <div className="flex flex-wrap items-center gap-2">
-                            {['tiangolo/fastapi', 'pallets/flask', 'vitejs/vite', 'vercel/next.js'].map((slug) => (
+                            {EXAMPLE_REPOS.map((slug) => (
                                 <button
                                     key={slug}
                                     type="button"
@@ -389,8 +363,8 @@ export default function LandingPage({ initialSection = null }) {
                                         <p className="text-xs text-text-muted truncate">{preview.description}</p>
                                     </div>
                                     <div className="flex items-center gap-2 shrink-0 font-mono text-xs">
-                                        <span className="px-2.5 py-1 rounded-md bg-accent-emerald/10 border border-accent-emerald/30 text-accent-emerald whitespace-nowrap">Score {preview.opportunity_score}/100</span>
-                                        <span className="px-2.5 py-1 rounded-md bg-bg-well border border-[#283244] text-text-secondary whitespace-nowrap">{preview.congestion} · {preview.review_time}</span>
+                                        <span className="px-2.5 py-1 rounded-md bg-accent-emerald/10 border border-accent-emerald/30 text-accent-emerald whitespace-nowrap" title="Estimated from stars and open issue count">Opportunity estimate {preview.opportunity_score}/100</span>
+                                        <span className="px-2.5 py-1 rounded-md bg-bg-well border border-[#283244] text-text-secondary whitespace-nowrap">Congestion: {preview.congestion}</span>
                                     </div>
                                 </div>
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -401,7 +375,7 @@ export default function LandingPage({ initialSection = null }) {
                                             <div className="space-y-2">
                                                 <div className="flex items-center justify-between gap-2 font-mono text-[11px]">
                                                     <span className="text-accent-blue">#{issue.number}</span>
-                                                    <span className="text-text-muted">{issue.difficulty} · {issue.acceptance_chance}</span>
+                                                    <span className="text-text-muted">{issue.difficulty}</span>
                                                 </div>
                                                 <p className="text-sm font-medium text-text-primary line-clamp-2">{issue.title}</p>
                                                 {issue.labels?.length > 0 && (

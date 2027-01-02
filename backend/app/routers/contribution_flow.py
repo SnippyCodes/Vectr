@@ -1,23 +1,17 @@
-import os
+from datetime import datetime, timedelta, timezone
 from typing import Optional
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 import httpx
 
 import app.schemas as schemas
 import models
+from app.limiter import limiter
+from app.routers.repos import compute_issue_difficulty, get_github_token
+from app.services.github_fork import GitHubError, github_client, load_fork_branch, open_pull_request
 from app.utils.encryption import decrypt_pat
-from app.utils.repo_analyzer import (
-    get_local_diff_patch,
-    get_local_diff_stat,
-    git_auth_env,
-    run_cmd_async,
-    safe_workspace_path,
-    validate_branch_name,
-    validate_repo_name,
-    validate_slug,
-)
+from app.utils.repo_analyzer import validate_repo_name, validate_slug
 from app.utils.security import get_current_user
 from database import get_db
 
@@ -28,8 +22,8 @@ SUPPORTED_LANGUAGES = [
     "Python", "JavaScript", "TypeScript", "Java", "C++", "C#", "Go", "Rust",
     "HTML/CSS", "Ruby", "Swift", "Kotlin", "PHP", "Dart", "Scala", "Shell",
     "Objective-C", "R", "Lua", "Perl", "Haskell", "Elixir", "Clojure",
-    "Groovy", "MATLAB", "Assembly", "Vue", "React", "Svelte", "Angular",
-    "SQL", "NoSQL", "Solidity", "WebAssembly",
+    "Groovy", "MATLAB", "Assembly", "Vue", "Svelte",
+    "SQL", "Solidity", "WebAssembly",
 ]
 
 
@@ -128,69 +122,26 @@ async def start_contribution(
 
 
 @routes.post("/submit-pr")
+@limiter.limit("10/minute")
 async def submit_pr(
+    request: Request,
     req: schemas.SubmitPRRequest,
     current_user: models.User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    if not current_user.github_pat:
-        raise HTTPException(status_code=400, detail="GitHub PAT missing")
     if req.issue_number <= 0:
         raise HTTPException(status_code=400, detail="Invalid issue number")
-
     try:
         validated_repo = validate_repo_name(req.repo_name)
-        decrypted_pat = decrypt_pat(current_user.github_pat)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
 
-    headers = {
-        "Authorization": f"Bearer {decrypted_pat}",
-        "Accept": "application/vnd.github.v3+json",
-    }
-
-    async with httpx.AsyncClient(timeout=20.0) as client:
-        user_res = await client.get("https://api.github.com/user", headers=headers)
-        if user_res.status_code != 200:
-            raise HTTPException(status_code=401, detail="Invalid GitHub PAT token.")
-        github_username = validate_slug(user_res.json().get("login", ""), "GitHub username")
-
-        repo_short_name = validated_repo.split("/", 1)[1]
-        repo_dir = safe_workspace_path(f"{github_username}_{repo_short_name}")
-        if not os.path.exists(repo_dir):
-            raise HTTPException(status_code=404, detail="Local repository workspace not found")
-
-        branch_name = validate_branch_name(f"fix/issue-{req.issue_number}")
-        code, _, err = await run_cmd_async(
-            ["git", "push", "origin", branch_name],
-            cwd=repo_dir,
-            env=git_auth_env(decrypted_pat),
-        )
-        if code != 0:
-            raise HTTPException(status_code=500, detail="Failed to push branch to GitHub.")
-
-        code, def_branch_out, _ = await run_cmd_async(["git", "symbolic-ref", "refs/remotes/upstream/HEAD"], cwd=repo_dir)
-        default_branch = "main"
-        if code == 0:
-            default_branch = validate_branch_name(def_branch_out.strip().split("/")[-1])
-        else:
-            code, def_branch_out, _ = await run_cmd_async(["git", "symbolic-ref", "refs/remotes/origin/HEAD"], cwd=repo_dir)
-            if code == 0:
-                default_branch = validate_branch_name(def_branch_out.strip().split("/")[-1])
-
-        pr_payload = {
-            "title": req.title,
-            "body": req.body,
-            "head": f"{github_username}:{branch_name}",
-            "base": default_branch,
-        }
-        pr_res = await client.post(
-            f"https://api.github.com/repos/{validated_repo}/pulls",
-            headers=headers,
-            json=pr_payload,
-        )
-        if pr_res.status_code not in (201, 422):
-            raise HTTPException(status_code=pr_res.status_code, detail="Failed to create pull request on GitHub.")
+    try:
+        async with github_client(get_github_token(current_user)) as client:
+            state = await load_fork_branch(client, validated_repo, req.issue_number)
+            html_url, already_open = await open_pull_request(client, state, req.title, req.body)
+    except GitHubError as exc:
+        raise HTTPException(status_code=exc.status, detail={"user_message": exc.message}) from exc
 
     clean_email = current_user.email.strip().lower()
     contrib = (
@@ -220,24 +171,134 @@ async def submit_pr(
         )
 
     db.commit()
-    return {
-        "detail": "PR submitted successfully",
-        "html_url": pr_res.json().get("html_url") if pr_res.status_code == 201 else None,
-    }
+    return {"html_url": html_url, "already_open": already_open, "base": state.base}
 
 
 @routes.get("/draft-pr-diff")
+@limiter.limit("20/minute")
 async def get_draft_pr_diff(
+    request: Request,
     repo_name: str = Query(...),
-    issue_number: int = Query(...),
+    issue_number: int = Query(..., gt=0),
     current_user: models.User = Depends(get_current_user),
-    db: Session = Depends(get_db),
 ):
     try:
         validated_repo = validate_repo_name(repo_name)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
+    try:
+        async with github_client(get_github_token(current_user)) as client:
+            state = await load_fork_branch(client, validated_repo, issue_number)
+    except GitHubError as exc:
+        raise HTTPException(status_code=exc.status, detail={"user_message": exc.message}) from exc
+    return {
+        "diff_stat": state.diff_stat,
+        "diff_patch": state.diff_patch,
+        "commits": state.commits,
+        "base": state.base,
+        "head": state.head,
+        "fork_detected": bool(state.fork),
+    }
 
-    diff_stat = await get_local_diff_stat(validated_repo, issue_number, current_user.email, db)
-    diff_patch = await get_local_diff_patch(validated_repo, issue_number, current_user.email, db)
-    return {"diff_stat": diff_stat, "diff_patch": diff_patch}
+
+_EXPERIENCE_LABELS = {"beginner": ["good first issue", "good-first-issue"], "intermediate": ["help wanted", "help-wanted"]}
+_TYPE_LABELS = {
+    "bug": ["bug", "type: bug", "kind/bug"],
+    "documentation": ["documentation", "docs"],
+    "tests": ["tests", "testing", "test"],
+    "enhancement": ["enhancement", "feature", "feature request"],
+    "good first issue": ["good first issue", "good-first-issue"],
+}
+_MIN_STARS = 50
+_MAX_PER_REPO = 3
+_MAX_MATCHES = 30
+_ISSUE_SEARCH = """
+query($q: String!) {
+  search(type: ISSUE, query: $q, first: 80) {
+    nodes {
+      ... on Issue {
+        number title body url state
+        comments { totalCount }
+        labels(first: 10) { nodes { name } }
+        repository { nameWithOwner stargazerCount }
+      }
+    }
+  }
+}
+"""
+
+
+def build_issue_query(language: Optional[str], experience: Optional[str], issue_type: Optional[str], org: Optional[str]) -> str:
+    """Build a GitHub search for open, unassigned, recently active issues."""
+    since = (datetime.now(timezone.utc) - timedelta(days=180)).strftime("%Y-%m-%d")
+    parts = ["is:issue", "is:open", "no:assignee", "archived:false", f"updated:>{since}"]
+    if language:
+        parts.append(f'language:"{"HTML" if language == "HTML/CSS" else language}"')
+    if org:
+        parts.append(f"org:{org}")
+    groups = []
+    for labels in (_EXPERIENCE_LABELS.get((experience or "").lower()), _TYPE_LABELS.get((issue_type or "").lower())):
+        if labels and labels not in groups:
+            groups.append(labels)
+            parts.append("label:" + ",".join(f'"{label}"' for label in labels))
+    parts.append("sort:reactions-desc")
+    return " ".join(parts)
+
+
+@routes.get("/issues", response_model=schemas.IssueMatchResponse)
+@limiter.limit("20/minute")
+async def find_issues(
+    request: Request,
+    language: Optional[str] = Query(None, max_length=40),
+    experience: Optional[str] = Query(None, max_length=20),
+    issue_type: Optional[str] = Query(None, max_length=40),
+    org: Optional[str] = Query(None, max_length=100),
+    current_user: models.User = Depends(get_current_user),
+):
+    """Find unassigned issues across GitHub, or inside one organization."""
+    if language and language not in SUPPORTED_LANGUAGES:
+        raise HTTPException(status_code=400, detail="Unsupported language")
+    try:
+        safe_org = validate_slug(org, "organization name") if org else None
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+    query = build_issue_query(language, experience, issue_type, safe_org)
+    try:
+        async with github_client(get_github_token(current_user)) as client:
+            res = await client.post("/graphql", json={"query": _ISSUE_SEARCH, "variables": {"q": query}})
+        data = res.json()
+    except (httpx.HTTPError, ValueError) as exc:
+        raise HTTPException(status_code=504, detail={"user_message": "GitHub search did not respond. Try again."}) from exc
+    if res.status_code == 401:
+        raise HTTPException(status_code=400, detail="Invalid GitHub PAT token. Please update it in Settings.")
+    nodes = ((data.get("data") or {}).get("search") or {}).get("nodes")
+    if res.status_code != 200 or nodes is None:
+        raise HTTPException(status_code=502, detail={"user_message": "GitHub search is unavailable right now. Try again shortly."})
+
+    matches, per_repo = [], {}
+    for node in nodes:
+        if not node:
+            continue
+        repo = node["repository"]
+        name = repo["nameWithOwner"]
+        if not safe_org and (repo["stargazerCount"] < _MIN_STARS or per_repo.get(name, 0) >= _MAX_PER_REPO):
+            continue
+        per_repo[name] = per_repo.get(name, 0) + 1
+        labels = [label["name"] for label in node["labels"]["nodes"]]
+        body = node.get("body") or ""
+        matches.append(schemas.IssueMatch(
+            repo_name=name,
+            stars=repo["stargazerCount"],
+            comments=node["comments"]["totalCount"],
+            number=node["number"],
+            title=node["title"],
+            state=node["state"].lower(),
+            html_url=node["url"],
+            body=body,
+            labels=labels,
+            difficulty=compute_issue_difficulty(labels, body),
+        ))
+        if len(matches) >= _MAX_MATCHES:
+            break
+    return schemas.IssueMatchResponse(issues=matches)
