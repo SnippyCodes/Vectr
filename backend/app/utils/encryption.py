@@ -1,11 +1,12 @@
 import os
 from cryptography.fernet import Fernet, InvalidToken
 
+from app.utils.env import is_production
+
 ENCRYPTION_KEY = os.getenv("ENCRYPTION_KEY")
 
 if not ENCRYPTION_KEY:
-    is_prod = os.getenv("ENV", "").lower() == "production" or os.getenv("ENVIRONMENT", "").lower() == "production"
-    if is_prod:
+    if is_production():
         raise RuntimeError("ENCRYPTION_KEY must be set in production")
     ENCRYPTION_KEY = Fernet.generate_key().decode()
     print("WARNING: No ENCRYPTION_KEY found in .env; generated ephemeral dev key (stored PATs will not persist across restarts).")

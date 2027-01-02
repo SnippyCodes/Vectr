@@ -23,6 +23,7 @@ export function setCookieConsent(value) {
     }
     if (value === 'accepted') {
         initAnalytics();
+        trackPageView(window.location.pathname);
     } else if (analyticsInitialized) {
         try {
             posthog.opt_out_capturing();
@@ -38,7 +39,7 @@ export function isValidRepoSlug(value) {
 
 export function initAnalytics() {
     if (analyticsInitialized) return;
-    if (getCookieConsent() === 'essential') return;
+    if (getCookieConsent() !== 'accepted') return;
     const key = import.meta.env.VITE_POSTHOG_KEY;
     if (!key) return;
     try {
@@ -130,15 +131,6 @@ export function trackEvent(eventName, properties = {}) {
 
 export function trackPageView(pathname) {
     trackEvent('$pageview', { path: pathname });
-}
-
-export function identifyUser(email, traits = {}) {
-    if (!analyticsInitialized || !email) return;
-    try {
-        posthog.identify(email.trim().toLowerCase(), traits);
-    } catch {
-        // Ignore blocked SDK errors.
-    }
 }
 
 export function resetAnalytics() {

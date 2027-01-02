@@ -8,6 +8,7 @@ import httpx
 
 import app.schemas as schemas
 import models
+from app.limiter import limiter
 from app.utils.encryption import encrypt_pat
 from app.utils.security import (
     create_access_token, firebase_token_identity, get_current_user, is_founder_email,
@@ -19,10 +20,13 @@ routes = APIRouter(prefix="/user", tags=["Authentication"])
 
 
 @routes.post("/signup", response_model=schemas.AuthTokenResponse)
-def signup(payload: schemas.SignupRequest, db: Session = Depends(get_db)):
+@limiter.limit("10/minute")
+def signup(request: Request, payload: schemas.SignupRequest, db: Session = Depends(get_db)):
     clean_email = payload.email.strip().lower()
     if not clean_email or "@" not in clean_email:
         raise HTTPException(status_code=400, detail="Valid email is required")
+    if len(payload.password.encode("utf-8")) > 72:
+        raise HTTPException(status_code=400, detail="Password must be at most 72 bytes")
     if is_founder_email(clean_email):
         raise HTTPException(status_code=403, detail="Verified sign-in required")
 
@@ -59,7 +63,8 @@ def signup(payload: schemas.SignupRequest, db: Session = Depends(get_db)):
 
 
 @routes.post("/login", response_model=schemas.AuthTokenResponse)
-def login(payload: schemas.LoginRequest, db: Session = Depends(get_db)):
+@limiter.limit("10/minute")
+def login(request: Request, payload: schemas.LoginRequest, db: Session = Depends(get_db)):
     clean_email = payload.email.strip().lower()
     user = db.query(models.User).filter(func.lower(models.User.email) == clean_email).first()
 
@@ -86,6 +91,7 @@ def login(payload: schemas.LoginRequest, db: Session = Depends(get_db)):
 
 
 @routes.post("/google-login", response_model=schemas.AuthTokenResponse)
+@limiter.limit("20/minute")
 def google_login(request: Request, db: Session = Depends(get_db)):
     auth_header = request.headers.get("Authorization")
     if not auth_header or not auth_header.startswith("Bearer "):
