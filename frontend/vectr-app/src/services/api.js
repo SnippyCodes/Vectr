@@ -7,6 +7,15 @@ const isLocalBrowser =
 const BASE_URL =
     import.meta.env.VITE_API_URL || (isLocalBrowser ? 'http://localhost:8000' : 'https://vectr-api.onrender.com');
 
+let lastWake = 0;
+
+/** Start the sleeping API before the visitor needs it. Safe to call often. */
+export function wakeServer() {
+    if (Date.now() - lastWake < 60000) return;
+    lastWake = Date.now();
+    fetch(`${BASE_URL}/ready`).catch(() => { /* the real request reports errors */ });
+}
+
 const AI_MESSAGES = {
     disabled: 'The administrator disabled Nova on this server.',
     timeout: 'The AI provider timed out. Try a shorter question or retry.',

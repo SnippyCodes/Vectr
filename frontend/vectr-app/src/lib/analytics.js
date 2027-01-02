@@ -1,11 +1,11 @@
-import posthog from 'posthog-js';
-
 const UTM_STORAGE_KEY = 'vectr_utm';
 const PENDING_REPO_KEY = 'vectr_pending_repo';
 export const COOKIE_CONSENT_KEY = 'vectr_cookie_consent';
 const REPO_SLUG_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 
 let analyticsInitialized = false;
+let posthog = null; // Downloaded only after consent
+let pendingEvents = [];
 
 export function getCookieConsent() {
     try {
@@ -25,8 +25,9 @@ export function setCookieConsent(value) {
         initAnalytics();
         trackPageView(window.location.pathname);
     } else if (analyticsInitialized) {
+        pendingEvents = [];
         try {
-            posthog.opt_out_capturing();
+            posthog?.opt_out_capturing();
         } catch {
             // Ignore blocked SDK errors.
         }
@@ -42,18 +43,21 @@ export function initAnalytics() {
     if (getCookieConsent() !== 'accepted') return;
     const key = import.meta.env.VITE_POSTHOG_KEY;
     if (!key) return;
-    try {
-        posthog.init(key, {
-            api_host: import.meta.env.VITE_POSTHOG_HOST || 'https://us.i.posthog.com',
-            autocapture: false,
-            capture_pageview: false,
-            disable_session_recording: true,
-            person_profiles: 'identified_only',
-        });
-        analyticsInitialized = true;
-    } catch {
-        // Blocked by browser privacy/ad-block extensions; fail open silently.
-    }
+    analyticsInitialized = true;
+    import('posthog-js')
+        .then(({ default: client }) => {
+            if (getCookieConsent() !== 'accepted') return;
+            client.init(key, {
+                api_host: import.meta.env.VITE_POSTHOG_HOST || 'https://us.i.posthog.com',
+                autocapture: false,
+                capture_pageview: false,
+                disable_session_recording: true,
+                person_profiles: 'identified_only',
+            });
+            posthog = client;
+            pendingEvents.splice(0).forEach(([name, properties]) => client.capture(name, properties));
+        })
+        .catch(() => { /* blocked by a privacy extension */ });
 }
 
 export function captureUrlContext(searchString = window.location.search) {
@@ -122,8 +126,13 @@ export function consumePendingRepoRedirect() {
 
 export function trackEvent(eventName, properties = {}) {
     if (!analyticsInitialized) return;
+    const payload = { ...getStoredUtm(), ...properties };
+    if (!posthog) {
+        if (pendingEvents.length < 20) pendingEvents.push([eventName, payload]);
+        return;
+    }
     try {
-        posthog.capture(eventName, { ...getStoredUtm(), ...properties });
+        posthog.capture(eventName, payload);
     } catch {
         // Ad-blocker safe no-op.
     }
@@ -134,7 +143,7 @@ export function trackPageView(pathname) {
 }
 
 export function resetAnalytics() {
-    if (!analyticsInitialized) return;
+    if (!posthog) return;
     try {
         posthog.reset();
     } catch {

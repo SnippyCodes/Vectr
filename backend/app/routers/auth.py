@@ -34,6 +34,7 @@ def signup(request: Request, payload: schemas.SignupRequest, db: Session = Depen
     if existing_user:
         raise HTTPException(status_code=400, detail="Email Already Registered")
 
+    level = payload.level or "Intermediate"
     encrypted_pat = encrypt_pat(payload.pat.strip()) if payload.pat and payload.pat.strip() else None
     hashed_password = hashpw(payload.password.encode("utf-8"), gensalt()).decode("utf-8")
 
@@ -41,7 +42,7 @@ def signup(request: Request, payload: schemas.SignupRequest, db: Session = Depen
         email=clean_email,
         github_pat=encrypted_pat,
         password=hashed_password,
-        experience_lvl=payload.level or "Intermediate",
+        experience_lvl=level,
     )
     db.add(new_user)
     try:
@@ -49,14 +50,14 @@ def signup(request: Request, payload: schemas.SignupRequest, db: Session = Depen
     except IntegrityError:
         db.rollback()
         raise HTTPException(status_code=409, detail="Email already registered")
-    db.refresh(new_user)
 
-    token = create_access_token(new_user.email)
+    # Use the values just saved. Reading new_user after the commit would query the database again.
+    token = create_access_token(clean_email)
     return schemas.AuthTokenResponse(
         message="Signup Successful",
-        email=new_user.email,
-        has_pat=bool(new_user.github_pat),
-        experience_level=new_user.experience_lvl,
+        email=clean_email,
+        has_pat=bool(encrypted_pat),
+        experience_level=level,
         access_token=token,
         is_founder=False,
     )
@@ -127,33 +128,34 @@ def google_login(request: Request, db: Session = Depends(get_db)):
     if identity:
         if not user or identity.user_email != user.email:
             raise HTTPException(status_code=409, detail="Identity binding requires review")
+        email, has_pat, level = user.email, bool(user.github_pat), user.experience_lvl or "Intermediate"
     elif user:
         raise HTTPException(status_code=409, detail="Existing account requires explicit linking")
     else:
+        email, has_pat, level = clean_email, False, "Intermediate"
         user = models.User(
-            email=clean_email,
+            email=email,
             github_pat=None,
             password="oauth_managed",
-            experience_lvl="Intermediate",
+            experience_lvl=level,
         )
         db.add(user)
         try:
             db.flush()
-            db.add(models.FirebaseIdentity(uid=uid, user_email=user.email))
+            db.add(models.FirebaseIdentity(uid=uid, user_email=email))
             db.commit()
         except IntegrityError:
             db.rollback()
             raise HTTPException(status_code=409, detail="Identity registration conflict")
-        db.refresh(user)
 
-    token = create_access_token(user.email, firebase_uid=uid)
+    token = create_access_token(email, firebase_uid=uid)
     return schemas.AuthTokenResponse(
         message="Login Successful",
-        email=user.email,
-        has_pat=bool(user.github_pat),
-        experience_level=user.experience_lvl or "Intermediate",
+        email=email,
+        has_pat=has_pat,
+        experience_level=level,
         access_token=token,
-        is_founder=is_founder_email(user.email),
+        is_founder=is_founder_email(email),
     )
 
 
