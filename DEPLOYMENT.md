@@ -20,7 +20,7 @@ az account show --query "{name:name, id:id, state:state}" -o table
 
 # 2. Create isolated resource group & Container Apps environment
 $RG = "vectr-prod-rg"
-$LOC = "centralindia"   # Lowest latency for India/UPI users (or eastus)
+$LOC = "uaenorth"   # Current production region
 
 az group create --name $RG --location $LOC
 az containerapp env create --name vectr-env --resource-group $RG --location $LOC
@@ -46,14 +46,17 @@ Store sensitive values as **Container App Secrets** (never plain env vars or git
 az containerapp secret set --name vectr-api --resource-group $RG --secrets `
   database-url="<NEON_DATABASE_URL_WITH_SSLMODE_REQUIRE>" `
   encryption-key="<FERNET_KEY>" `
+  jwt-secret="<RANDOM_64_CHARACTER_STRING>" `
   groq-api-key="<GROQ_KEY>" `
   razorpay-key-id="<RAZORPAY_KEY_ID>" `
   razorpay-key-secret="<RAZORPAY_KEY_SECRET>" `
   razorpay-webhook-secret="<RAZORPAY_WEBHOOK_SECRET>"
 
 az containerapp update --name vectr-api --resource-group $RG --set-env-vars `
+  ENV=production `
   DATABASE_URL=secretref:database-url `
   ENCRYPTION_KEY=secretref:encryption-key `
+  JWT_SECRET=secretref:jwt-secret `
   AI_PROVIDER=groq `
   GROQ_API_KEY=secretref:groq-api-key `
   FIREBASE_PROJECT_ID=vectropensource `
@@ -65,6 +68,10 @@ az containerapp update --name vectr-api --resource-group $RG --set-env-vars `
   RAZORPAY_KEY_SECRET=secretref:razorpay-key-secret `
   RAZORPAY_WEBHOOK_SECRET=secretref:razorpay-webhook-secret
 ```
+
+- `ENV=production` turns on the missing-secret checks, hides `/docs`, and makes rate limits use the client address added by the Azure ingress. Set it only behind that ingress.
+- Generate `JWT_SECRET` with `python -c "import secrets; print(secrets.token_urlsafe(48))"`. Adding or changing it signs everyone out.
+- Never change `ENCRYPTION_KEY` on a live deployment. Saved GitHub tokens become unreadable.
 
 ## 3. Configure GitHub Actions OIDC (No Stored Azure Passwords)
 
@@ -87,8 +94,9 @@ Trigger **Actions → Deploy Backend to Azure → Run workflow** once to push `g
    ```
 2. Set `VITE_API_URL=https://<fqdn>` in Vercel / Azure Static Web Apps and redeploy frontend.
 3. Verify `https://<fqdn>/health` returns `200 OK`.
-4. In **Razorpay Dashboard → Settings → Webhooks**, point the webhook to `https://<fqdn>/billing/webhook` subscribed to `payment.captured` and `order.paid`.
-5. Run one Razorpay **Test Mode** payment (`success@razorpay`) before enabling Live Mode keys.
+4. In **Razorpay Dashboard → Settings → Webhooks**, point the webhook to `https://<fqdn>/billing/webhook` subscribed to `payment.captured`, `order.paid` and `refund.processed`. Turn on automatic payment capture.
+5. Run one Razorpay **Test Mode** payment (`success@razorpay`) before enabling Live Mode keys. Close the tab before the success message once, to confirm the webhook alone activates the plan, then refund it.
+6. Full refunds remove the matching pass or slot. Partial refunds, and refunds of passes that have already run out, are logged as `needs_review` or `needs_manual_review` and must be handled by hand.
 
 ## 5. Manual AWS Console Cleanup (Avoid Surprise Charges)
 

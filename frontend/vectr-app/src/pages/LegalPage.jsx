@@ -68,15 +68,15 @@ const DOCS = {
     [ROUTES.COOKIES]: {
         title: 'Cookie Policy',
         eyebrow: '',
-        updated: 'December 29, 2026',
+        updated: 'January 2, 2027',
         sections: [
             {
                 heading: '1. Essential storage (always on)',
-                body: 'Vectr uses browser localStorage and sessionStorage strictly to keep you signed in, preserve your theme and onboarding progress, store your cookie consent choice, and temporarily remember your selected repository during sign-in.',
+                body: 'Vectr uses browser localStorage and sessionStorage only to store your cookie choice, remember the repository and campaign link that brought you here, and sign you out across open tabs. Your session and AI keys are kept in memory, so refreshing the page signs you out.',
             },
             {
                 heading: '2. Optional analytics',
-                body: 'When accepted, privacy-focused analytics help us measure onboarding completion and fix drop-offs (for example, visit → signup → PAT connected). Session recording and advertising cookies are disabled.',
+                body: 'Analytics start only after you accept and are not linked to your email. They help us measure onboarding completion and fix drop-offs (for example, visit → signup → PAT connected). Session recording and advertising cookies are disabled.',
             },
             {
                 heading: '3. Managing your preferences',
