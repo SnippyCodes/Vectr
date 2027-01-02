@@ -3,6 +3,7 @@ import hmac
 import json
 import logging
 import os
+import re
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
@@ -11,6 +12,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import func, update
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 
 import app.schemas as schemas
 import models
@@ -190,6 +192,29 @@ def _fetch_razorpay_order(key_id: str, key_secret: str, order_id: str) -> dict:
         raise HTTPException(status_code=502, detail="Payment provider unavailable. Please retry.") from exc
 
 
+def _order_notes(order: dict) -> dict:
+    """Razorpay serializes empty notes as a list."""
+    notes = order.get("notes")
+    return notes if isinstance(notes, dict) else {}
+
+
+def _order_entitlement(order: dict) -> Optional[tuple[str, str, dict]]:
+    """Return (email, plan_key, notes) only if the order matches the server-side price.
+
+    Order notes are written by this server. Payment notes can be set in the
+    buyer's browser through Checkout options, so they must never be trusted.
+    """
+    notes = _order_notes(order)
+    email = str(notes.get("user_email") or "").strip().lower()
+    plan_key = str(notes.get("plan_key") or "")
+    spec = PLANS.get(plan_key)
+    if not email or not spec:
+        return None
+    if order.get("amount") != spec["amount_minor"] or order.get("currency") != spec["currency"]:
+        return None
+    return email, plan_key, notes
+
+
 def _build_razorpay_order(
     user: models.User,
     plan_key: str,
@@ -234,8 +259,15 @@ def _activate_paid_order(
         return "duplicate", existing
 
     spec = PLANS.get(plan_key)
-    user = db.query(models.User).filter(func.lower(models.User.email) == user_email.lower()).first()
+    # Locking the user row serializes concurrent purchases so no pass is lost.
+    user = (
+        db.query(models.User)
+        .filter(func.lower(models.User.email) == user_email.lower())
+        .with_for_update()
+        .first()
+    )
     if not spec or not user:
+        logger.error("billing_paid_order_unassigned payment_ref=%s plan=%s", payment_ref, plan_key)
         _finish_event(db, event_id, "ignored")
         return "ignored", None
 
@@ -261,15 +293,18 @@ def _activate_paid_order(
         sub = db.query(models.BillingSubscription).filter_by(user_email=user.email).first()
         return "applied", sub
 
-    sub = db.query(models.BillingSubscription).filter_by(user_email=user.email).first()
+    sub = (
+        db.query(models.BillingSubscription)
+        .filter_by(user_email=user.email)
+        .populate_existing()
+        .first()
+    )
     if not sub:
         sub = models.BillingSubscription(user_email=user.email)
         db.add(sub)
 
     if plan_key not in ("supporter_inr", "supporter_usd"):
-        if event_created and event_created < (sub.last_event_created or 0):
-            _finish_event(db, event_id, "stale")
-            return "stale", sub
+        # Passes are prepaid, so every payment adds time regardless of delivery order.
         base_end = sub.current_period_end if (sub.current_period_end and sub.current_period_end > _utc_now()) else _utc_now()
         sub.plan_key = plan_key
         sub.status = "active"
@@ -277,11 +312,72 @@ def _activate_paid_order(
         sub.cancel_at_period_end = False
         sub.current_period_end = base_end + timedelta(days=spec["duration_days"])
         if event_created:
-            sub.last_event_created = event_created
+            sub.last_event_created = max(event_created, sub.last_event_created or 0)
 
     _finish_event(db, event_id, "applied")
     db.refresh(sub)
     return "applied", sub
+
+
+def _reverse_refunded_payment(db: Session, *, payment_id: str, order: dict) -> str:
+    """Remove the entitlement granted by a fully refunded payment, once per payment."""
+    try:
+        db.add(models.PaymentEvent(
+            event_id=f"refund:{payment_id}", event_type="refund.processed", outcome="pending", created_at=_utc_now(),
+        ))
+        db.flush()
+    except IntegrityError:
+        db.rollback()
+        return "duplicate"
+
+    def finish(outcome: str) -> str:
+        _finish_event(db, f"refund:{payment_id}", outcome)
+        return outcome
+
+    payment_event = db.get(models.PaymentEvent, f"pay:{payment_id}")
+    if not payment_event:
+        # The refund overtook its payment event: block the later grant.
+        db.add(models.PaymentEvent(
+            event_id=f"pay:{payment_id}", event_type="refund.processed", outcome="refunded", created_at=_utc_now(),
+        ))
+        return finish("applied")
+    if payment_event.outcome != "applied":
+        return finish("ignored")
+
+    notes = _order_notes(order)
+    plan_key = str(notes.get("plan_key") or "")
+    spec = PLANS.get(plan_key)
+    if not spec:
+        logger.error("refund_needs_manual_review payment_id=%s reason=unknown_plan", payment_id)
+        return finish("manual_review")
+    if spec["tier"] == "supporter":
+        return finish("applied")
+    if spec["tier"] == "sponsor":
+        slot = db.query(models.SponsoredRepoSlot).filter_by(provider_ref_id=payment_id).first()
+        if slot:
+            slot.status = "canceled"
+        return finish("applied")
+
+    duration = timedelta(days=spec["duration_days"])
+    now = _utc_now()
+    if payment_event.created_at + duration <= now:
+        # The pass may already be used up; subtracting could take time from a newer pass.
+        logger.error("refund_needs_manual_review payment_id=%s reason=pass_elapsed", payment_id)
+        return finish("manual_review")
+
+    email = str(notes.get("user_email") or "").strip().lower()
+    db.query(models.User).filter(func.lower(models.User.email) == email).with_for_update().first()
+    sub = (
+        db.query(models.BillingSubscription)
+        .filter(func.lower(models.BillingSubscription.user_email) == email)
+        .populate_existing()
+        .first()
+    )
+    if sub and sub.current_period_end:
+        sub.current_period_end -= duration
+        if sub.current_period_end <= now:
+            sub.status = "canceled"
+    return finish("applied")
 
 
 def consume_managed_quota(db: Session, user_email: str) -> tuple[bool, str]:
@@ -485,14 +581,23 @@ def verify_payment(
         raise HTTPException(status_code=400, detail="Invalid payment signature.")
 
     order = _fetch_razorpay_order(key_id, key_secret, payload.razorpay_order_id)
-    notes = order.get("notes") or {}
-    owner_email = (notes.get("user_email") or "").strip().lower()
+    owner_email = str(_order_notes(order).get("user_email") or "").strip().lower()
     if owner_email != current_user.email.strip().lower():
         raise HTTPException(status_code=403, detail="Payment order does not belong to this account.")
-    plan_key = notes.get("plan_key", "")
-    spec = PLANS.get(plan_key)
-    if not spec or int(order.get("amount", -1)) != spec["amount_minor"] or order.get("currency") != spec["currency"]:
+    entitlement = _order_entitlement(order)
+    if not entitlement:
         raise HTTPException(status_code=400, detail="Order details mismatch.")
+    _, plan_key, notes = entitlement
+
+    if order.get("status") != "paid":
+        # Authorized but not captured yet. The webhook grants access after capture.
+        sub = db.query(models.BillingSubscription).filter_by(user_email=current_user.email).first()
+        return schemas.RazorpayVerifyResponse(
+            verified=False,
+            tier="pro" if _is_pro_active(sub) else "free",
+            plan_key=plan_key,
+            current_period_end=sub.current_period_end.isoformat() if sub and sub.current_period_end else None,
+        )
 
     _, sub = _activate_paid_order(
         db,
@@ -533,30 +638,51 @@ async def razorpay_webhook(request: Request, db: Session = Depends(get_db)):
     except ValueError as exc:
         raise HTTPException(status_code=400, detail="Malformed webhook JSON.") from exc
 
-    event_type = event.get("event", "")
-    if event_type not in ("payment.captured", "order.paid"):
-        return {"received": True, "outcome": "ignored"}
+    return await run_in_threadpool(_process_webhook_event, event, db)
 
-    pay_entity = (((event.get("payload") or {}).get("payment") or {}).get("entity") or {})
-    payment_id = pay_entity.get("id") or ""
-    notes = pay_entity.get("notes") or {}
-    user_email = (notes.get("user_email") or "").strip().lower()
-    plan_key = notes.get("plan_key", "")
-    if not payment_id or not user_email or plan_key not in PLANS:
-        return {"received": True, "outcome": "ignored"}
 
-    # Use same `pay:{payment_id}` idempotency key as /billing/verify so verify+webhook never double-extend!
+def _process_webhook_event(event: dict, db: Session) -> dict:
+    """Apply a signature-verified event using the order this server created."""
+    ignored = {"received": True, "outcome": "ignored"}
+    event_type = event.get("event", "") if isinstance(event, dict) else ""
+    if event_type not in ("payment.captured", "order.paid", "refund.processed"):
+        return ignored
+
+    payment = ((event.get("payload") or {}).get("payment") or {}).get("entity") or {}
+    payment_id = str(payment.get("id") or "")
+    order_id = str(payment.get("order_id") or "")
+    if not payment_id or not re.fullmatch(r"[A-Za-z0-9_]{5,128}", order_id):
+        return ignored
+    if event_type == "refund.processed" and payment.get("refund_status") != "full":
+        logger.warning("razorpay_partial_refund_needs_review payment_id=%s", payment_id)
+        return {"received": True, "outcome": "manual_review"}
+
+    # A provider failure raises 502/503 here, so Razorpay redelivers the event.
+    key_id, key_secret = _razorpay_creds()
+    order = _fetch_razorpay_order(key_id, key_secret, order_id)
+
     try:
-        outcome, _ = _activate_paid_order(
-            db,
-            event_id=f"pay:{payment_id}",
-            event_type=event_type,
-            payment_ref=payment_id,
-            user_email=user_email,
-            plan_key=plan_key,
-            notes=notes,
-            event_created=int(event.get("created_at") or 0),
-        )
+        if event_type == "refund.processed":
+            if _order_notes(order).get("plan_key") not in PLANS:
+                return ignored
+            outcome = _reverse_refunded_payment(db, payment_id=payment_id, order=order)
+        else:
+            entitlement = _order_entitlement(order)
+            if not entitlement or int(payment.get("amount") or 0) < order["amount"]:
+                logger.error("razorpay_webhook_order_mismatch payment_id=%s", payment_id)
+                return ignored
+            user_email, plan_key, notes = entitlement
+            # Shares the `pay:` key with /billing/verify so one payment never extends twice.
+            outcome, _ = _activate_paid_order(
+                db,
+                event_id=f"pay:{payment_id}",
+                event_type=event_type,
+                payment_ref=payment_id,
+                user_email=user_email,
+                plan_key=plan_key,
+                notes=notes,
+                event_created=int(event.get("created_at") or 0),
+            )
     except SQLAlchemyError as exc:
         db.rollback()
         logger.error("razorpay_webhook_db_error payment_id=%s err=%s", payment_id, type(exc).__name__)
