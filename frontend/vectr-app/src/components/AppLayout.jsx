@@ -47,6 +47,7 @@ export default function AppLayout() {
     const navItems = [
         { to: ROUTES.DASHBOARD, label: 'Dashboard' },
         { to: ROUTES.CONTRIBUTE, label: 'Find issues', forceActive: isStudioRoute },
+        { to: ROUTES.PROGRAMS, label: 'Programs' },
         { to: ROUTES.PAT, label: 'GitHub token' },
         { to: ROUTES.PRICING, label: 'Pricing' },
         { to: ROUTES.SETTINGS, label: 'Settings' },

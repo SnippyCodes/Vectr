@@ -14,7 +14,7 @@ from slowapi.errors import RateLimitExceeded
 from app.limiter import limiter
 from app.utils.env import is_production
 
-from app.routers import auth, dashboard, PAT_auth, contribution_flow, repos, ask_nova, progress, public_explore, admin_growth, billing
+from app.routers import auth, dashboard, PAT_auth, contribution_flow, repos, ask_nova, progress, public_explore, admin_growth, billing, programs
 #TO import Local Modules 
 import models
 
@@ -75,6 +75,7 @@ app.include_router(progress.routes)
 app.include_router(public_explore.routes)
 app.include_router(admin_growth.routes)
 app.include_router(billing.routes)
+app.include_router(programs.routes)
 
 # API ROUTES
 @app.get('/')
