@@ -41,11 +41,9 @@ export const SUPPORTED_LANGUAGES = [
 ];
 
 // ─── GitHub PAT Setup Reference ─────────────────────────────────────
+// Public repositories only. Never ask for `repo`: it also grants private repositories.
 export const PAT_SCOPES = [
-    { name: 'repo', desc: 'Full control of private & public repositories' },
-    { name: 'read:org', desc: 'Read organization membership & team data' },
-    { name: 'user', desc: 'Access user email and profile information' },
-    { name: 'workflow', desc: 'Update GitHub Actions workflows' },
+    { name: 'public_repo', desc: 'Read public repositories and open pull requests' },
 ];
 
 export const PAT_TUTORIAL_STEPS = [
@@ -56,7 +54,7 @@ export const PAT_TUTORIAL_STEPS = [
         image: '/pat-step1.png',
         badge: 'Developer Settings',
         actionLabel: 'Create Token on GitHub ↗',
-        actionUrl: 'https://github.com/settings/tokens/new?description=Vectr%20AI%20Access&scopes=repo,read:org,user,workflow',
+        actionUrl: 'https://github.com/settings/tokens/new?description=Vectr%20AI%20Access&scopes=public_repo',
     },
     {
         num: '02',
@@ -67,8 +65,8 @@ export const PAT_TUTORIAL_STEPS = [
     },
     {
         num: '03',
-        title: 'Select Required Scopes',
-        desc: 'Verify that repo, read:org, user, and workflow permissions are enabled.',
+        title: 'Select One Scope',
+        desc: 'Only public_repo is needed. Leave every other scope unticked, even if the screenshot shows more.',
         image: '/pat-step3.png',
         badge: 'Permissions & Scopes',
     },

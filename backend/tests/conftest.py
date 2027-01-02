@@ -33,6 +33,8 @@ def clean_database():
     require_test_engine(database.engine, _url)
     database.Base.metadata.drop_all(bind=database.engine)
     database.Base.metadata.create_all(bind=database.engine)
+    from app.limiter import limiter
+    limiter.reset()
 
 
 def pytest_unconfigure(config):

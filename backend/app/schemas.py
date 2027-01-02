@@ -1,4 +1,4 @@
-from typing import List, Literal, Optional
+from typing import Annotated, List, Literal, Optional
 from pydantic import BaseModel, Field
 
 
@@ -178,11 +178,11 @@ class AskNovaResponse(BaseModel):
 
 
 class SummarizeIssueRequest(BaseModel):
-    repo_name: str
-    issue_number: int
-    issue_title: str
-    issue_body: str
-    comments: List[str]
+    repo_name: str = Field(max_length=150)
+    issue_number: int = Field(gt=0)
+    issue_title: str = Field(max_length=1024)
+    issue_body: str = Field(max_length=65536)
+    comments: List[Annotated[str, Field(max_length=65536)]] = Field(max_length=50)
     user_email: Optional[str] = None
 
 
@@ -194,11 +194,11 @@ class SummarizeIssueResponse(BaseModel):
 
 
 class FetchTestingStepsRequest(BaseModel):
-    repo_name: str
-    issue_number: int
-    issue_title: str
-    issue_body: str
-    comments: List[str]
+    repo_name: str = Field(max_length=150)
+    issue_number: int = Field(gt=0)
+    issue_title: str = Field(max_length=1024)
+    issue_body: str = Field(max_length=65536)
+    comments: List[Annotated[str, Field(max_length=65536)]] = Field(max_length=50)
     user_email: Optional[str] = None
 
 

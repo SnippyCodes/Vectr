@@ -1,7 +1,7 @@
 import { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { clearCredentials, setSessionToken } from '../services/session';
 import { clearOAuthSession } from '../config/firebaseConfig';
-import { identifyUser, resetAnalytics } from '../lib/analytics';
+import { resetAnalytics } from '../lib/analytics';
 
 const AuthContext = createContext(null);
 const LOGOUT_SIGNAL = 'vectr_logout';
@@ -31,7 +31,6 @@ export function AuthProvider({ children }) {
     const login = useCallback((userData) => {
         if (!userData.token) throw new Error('Sign-in did not return a session token.');
         setSessionToken(userData.token);
-        identifyUser(userData.email, { experienceLevel: userData.experienceLevel || 'Intermediate' });
         setUser({
             email: userData.email,
             hasPat: userData.hasPat || false,

@@ -12,6 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware #To prevent Network Error
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from app.limiter import limiter
+from app.utils.env import is_production
 
 from app.routers import auth, dashboard, PAT_auth, contribution_flow, repos, ask_nova, progress, public_explore, admin_growth, billing
 #TO import Local Modules 
@@ -37,7 +38,8 @@ def initialize_schema(db_engine):
 
 initialize_schema(engine)
 
-app = FastAPI()
+# Interactive API docs are for local development only.
+app = FastAPI(**({"docs_url": None, "redoc_url": None, "openapi_url": None} if is_production() else {}))
 
 # Register the limiter to the FastAPI app
 app.state.limiter = limiter

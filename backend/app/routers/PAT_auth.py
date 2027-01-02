@@ -1,9 +1,10 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 import httpx
 
 import app.schemas as schemas
 import models
+from app.limiter import limiter
 from app.utils.encryption import encrypt_pat
 from app.utils.security import get_current_user
 from database import get_db
@@ -12,7 +13,9 @@ routes = APIRouter(prefix="/user", tags=["Validation"])
 
 
 @routes.post("/validate-pat")
+@limiter.limit("10/minute")
 def validate_and_save_pat(
+    request: Request,
     pat_data: schemas.PATUpdate,
     current_user: models.User = Depends(get_current_user),
     db: Session = Depends(get_db),
@@ -34,7 +37,7 @@ def validate_and_save_pat(
         if e.response.status_code == 401:
             raise HTTPException(
                 status_code=400,
-                detail="Invalid GitHub PAT. GitHub returned 'Bad credentials'. Please make sure the token is active and has 'repo' & 'read:user' permissions.",
+                detail="Invalid GitHub PAT. GitHub returned 'Bad credentials'. Please make sure the token is active and has the 'public_repo' scope.",
             )
         if e.response.status_code == 403:
             raise HTTPException(status_code=400, detail="GitHub API rate limit exceeded or access forbidden for this token.")

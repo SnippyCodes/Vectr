@@ -55,6 +55,21 @@ def _strip_json_fences(raw_text: str) -> str:
     return text
 
 
+def _consume_ai_credit(db: Session, user_email: str, ai_creds: dict) -> bool:
+    """Charge one managed run unless the caller brings a key. Returns whether a run was charged."""
+    if not billing_enabled() or (ai_creds.get("api_key") or "").strip():
+        return False
+    allowed, err_code = consume_managed_quota(db, user_email)
+    if not allowed:
+        raise HTTPException(status_code=402 if err_code == "plan_required" else 429, detail={"ai_error": err_code})
+    return True
+
+
+def _refund_ai_credit(user_email: str) -> None:
+    with SessionLocal() as refund_db:
+        refund_managed_quota(refund_db, user_email)
+
+
 routes = APIRouter(prefix="/nova", tags=["Nova"])
 
 
@@ -109,15 +124,8 @@ async def ask_nova(
             models.ContributionProgress.repo_name == repo,
             models.ContributionProgress.issue_number == payload.active_issue_number,
         ).first()
-    has_byok = bool((ai_creds.get("api_key") or "").strip())
-    consumed_managed_credit = False
-    if billing_enabled() and not has_byok:
-        allowed, err_code = consume_managed_quota(db, current_user.email)
-        if not allowed:
-            db.close()
-            status = 402 if err_code == "plan_required" else 429
-            raise HTTPException(status_code=status, detail={"ai_error": err_code})
-        consumed_managed_credit = True
+    user_email = current_user.email
+    consumed_managed_credit = _consume_ai_credit(db, user_email, ai_creds)
 
     # Release the pooled connection before waiting for inference.
     db.close()
@@ -125,26 +133,24 @@ async def ask_nova(
         return await run_agent(payload, repo, progress, cached[0] if cached else None, ai_creds)
     except AIError as exc:
         if consumed_managed_credit:
-            refund_db = SessionLocal()
-            try:
-                refund_managed_quota(refund_db, current_user.email)
-            finally:
-                refund_db.close()
+            _refund_ai_credit(user_email)
         code = str(exc)
         status = {"busy": 503, "timeout": 504, "invalid_request": 400}.get(code, 502)
         raise HTTPException(status_code=status, detail={"ai_error": code}) from exc
 
 
 @routes.post("/summarize", response_model=schemas.SummarizeIssueResponse)
+@limiter.limit("20/minute")
 async def summarize_issue(
-    request: schemas.SummarizeIssueRequest,
+    request: Request,
+    payload: schemas.SummarizeIssueRequest,
     background_tasks: BackgroundTasks,
     current_user: models.User = Depends(get_current_user),
     ai_creds: dict = Depends(get_ai_headers),
     db: Session = Depends(get_db),
 ):
     try:
-        validated_repo = validate_repo_name(request.repo_name)
+        validated_repo = validate_repo_name(payload.repo_name)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
 
@@ -172,16 +178,16 @@ async def summarize_issue(
         f"1. Open the target files from the Explorer on the left.\n"
         f"2. Make your code changes.\n"
         f"3. Click the **Source Control (Git) icon** on the left sidebar (`Ctrl+Shift+G`).\n"
-        f"4. Enter a commit message: `Fix #{request.issue_number}: <brief summary>`.\n"
+        f"4. Enter a commit message: `Fix #{payload.issue_number}: <brief summary>`.\n"
         f"5. Click **Commit & Push** (checkmark button).\n\n"
         f"### Option B: Local Terminal Access\n"
         f"```bash\n"
         f"git clone https://github.com/{github_username}/{repo_short_name}.git\n"
         f"cd {repo_short_name}\n"
-        f"git checkout -b fix/issue-{request.issue_number}\n"
+        f"git checkout -b fix/issue-{payload.issue_number}\n"
         f"git add .\n"
-        f'git commit -m "Fix #{request.issue_number}: description"\n'
-        f"git push origin fix/issue-{request.issue_number}\n"
+        f'git commit -m "Fix #{payload.issue_number}: description"\n'
+        f"git push origin fix/issue-{payload.issue_number}\n"
         f"```\n\n"
         f"### Evaluate with Vectr Nova\n"
         f"Hit **Refresh** on the Commits panel in Vectr to trigger AI verification!"
@@ -189,11 +195,13 @@ async def summarize_issue(
 
     if os.getenv("USE_NOVA", "True").lower() == "false":
         return schemas.SummarizeIssueResponse(
-            summary=request.issue_body or "No issue description provided.",
+            summary=payload.issue_body or "No issue description provided.",
             approach="Set USE_NOVA=True in the backend environment to enable AI-powered approach suggestions.",
             testing_steps="Manually test your changes locally before submitting a PR.",
             commands=programmatic_commands,
         )
+
+    consumed_managed_credit = _consume_ai_credit(db, clean_email, ai_creds)
 
     def run_analysis_in_background(repo_name_arg: str):
         db_bg = None
@@ -208,10 +216,10 @@ async def summarize_issue(
 
     background_tasks.add_task(run_analysis_in_background, validated_repo)
 
-    discussion = "\n".join(request.comments) if request.comments else "No comments on this issue yet."
+    discussion = "\n".join(payload.comments) if payload.comments else "No comments on this issue yet."
     system_prompt = (
-        f'You are Vectr Nova. Analyze Issue #{request.issue_number} titled "{request.issue_title}" in \'{validated_repo}\'.\n'
-        f"Issue Description:\n{request.issue_body}\n\nDiscussion/Comments:\n{discussion}\n\n"
+        f'You are Vectr Nova. Analyze Issue #{payload.issue_number} titled "{payload.issue_title}" in \'{validated_repo}\'.\n'
+        f"Issue Description:\n{payload.issue_body}\n\nDiscussion/Comments:\n{discussion}\n\n"
         f'Output RAW JSON only (keys: "summary", "approach", "testing_steps").'
     )
 
@@ -231,7 +239,7 @@ async def summarize_issue(
             .filter(
                 func.lower(models.ContributionProgress.user_email) == clean_email,
                 models.ContributionProgress.repo_name == validated_repo,
-                models.ContributionProgress.issue_number == request.issue_number,
+                models.ContributionProgress.issue_number == payload.issue_number,
             )
             .first()
         )
@@ -242,7 +250,7 @@ async def summarize_issue(
                 models.ContributionProgress(
                     user_email=clean_email,
                     repo_name=validated_repo,
-                    issue_number=request.issue_number,
+                    issue_number=payload.issue_number,
                     test_results=testing_steps_text,
                 )
             )
@@ -255,27 +263,35 @@ async def summarize_issue(
             commands=programmatic_commands,
         )
     except json.JSONDecodeError:
+        if consumed_managed_credit:
+            _refund_ai_credit(clean_email)
         raise HTTPException(status_code=500, detail="Nova failed to format the response as JSON.")
     except AIError as exc:
+        if consumed_managed_credit:
+            _refund_ai_credit(clean_email)
         raise HTTPException(status_code=502, detail={"ai_error": str(exc)}) from exc
     except Exception:
+        if consumed_managed_credit:
+            _refund_ai_credit(clean_email)
         raise HTTPException(status_code=500, detail="Failed to summarize issue.")
 
 
 @routes.post("/testing-steps", response_model=schemas.FetchTestingStepsResponse)
+@limiter.limit("20/minute")
 async def fetch_testing_steps(
-    request: schemas.FetchTestingStepsRequest,
+    request: Request,
+    payload: schemas.FetchTestingStepsRequest,
     current_user: models.User = Depends(get_current_user),
     ai_creds: dict = Depends(get_ai_headers),
     db: Session = Depends(get_db),
 ):
     try:
-        validated_repo = validate_repo_name(request.repo_name)
+        validated_repo = validate_repo_name(payload.repo_name)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
 
     clean_email = current_user.email.strip().lower()
-    key = f"{clean_email}_{validated_repo}_{request.issue_number}"
+    key = f"{clean_email}_{validated_repo}_{payload.issue_number}"
     now = time.time()
     last_req = nova_testing_steps_locks.get(key, 0)
 
@@ -284,7 +300,7 @@ async def fetch_testing_steps(
         .filter(
             func.lower(models.ContributionProgress.user_email) == clean_email,
             models.ContributionProgress.repo_name == validated_repo,
-            models.ContributionProgress.issue_number == request.issue_number,
+            models.ContributionProgress.issue_number == payload.issue_number,
         )
         .first()
     )
@@ -314,10 +330,16 @@ async def fetch_testing_steps(
             db.commit()
         return schemas.FetchTestingStepsResponse(testing_steps=st)
 
-    discussion = "\n".join(request.comments) if request.comments else "No comments on this issue yet."
+    try:
+        consumed_managed_credit = _consume_ai_credit(db, clean_email, ai_creds)
+    except HTTPException:
+        nova_testing_steps_locks[key] = 0
+        raise
+
+    discussion = "\n".join(payload.comments) if payload.comments else "No comments on this issue yet."
     system_prompt = (
-        f'You are Vectr Nova. Output RAW JSON with key "testing_steps" for Issue #{request.issue_number} '
-        f'("{request.issue_title}") in {validated_repo}.\nDescription:\n{request.issue_body}\nDiscussion:\n{discussion}'
+        f'You are Vectr Nova. Output RAW JSON with key "testing_steps" for Issue #{payload.issue_number} '
+        f'("{payload.issue_title}") in {validated_repo}.\nDescription:\n{payload.issue_body}\nDiscussion:\n{discussion}'
     )
 
     try:
@@ -337,7 +359,7 @@ async def fetch_testing_steps(
                 models.ContributionProgress(
                     user_email=clean_email,
                     repo_name=validated_repo,
-                    issue_number=request.issue_number,
+                    issue_number=payload.issue_number,
                     test_results=testing_steps,
                 )
             )
@@ -345,25 +367,31 @@ async def fetch_testing_steps(
         return schemas.FetchTestingStepsResponse(testing_steps=testing_steps)
     except AIError as exc:
         nova_testing_steps_locks[key] = 0
+        if consumed_managed_credit:
+            _refund_ai_credit(clean_email)
         raise HTTPException(status_code=502, detail={"ai_error": str(exc)}) from exc
     except Exception:
         nova_testing_steps_locks[key] = 0
+        if consumed_managed_credit:
+            _refund_ai_credit(clean_email)
         raise HTTPException(status_code=500, detail="Failed to generate testing steps.")
 
 
 @routes.post("/commits", response_model=schemas.FetchCommitsResponse)
+@limiter.limit("20/minute")
 async def fetch_commits(
-    request: schemas.FetchCommitsRequest,
+    request: Request,
+    payload: schemas.FetchCommitsRequest,
     current_user: models.User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     """Checks the local workspace for the issue branch and returns commit log messages."""
     try:
-        validated_repo = validate_repo_name(request.repo_name)
+        validated_repo = validate_repo_name(payload.repo_name)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
 
-    if request.active_issue_number <= 0:
+    if payload.active_issue_number <= 0:
         raise HTTPException(status_code=400, detail="Invalid issue number")
 
     if not current_user.github_pat:
@@ -398,7 +426,7 @@ async def fetch_commits(
             .filter(
                 func.lower(models.ContributionProgress.user_email) == clean_email,
                 models.ContributionProgress.repo_name == validated_repo,
-                models.ContributionProgress.issue_number == request.active_issue_number,
+                models.ContributionProgress.issue_number == payload.active_issue_number,
             )
             .first()
         )
@@ -424,7 +452,7 @@ async def fetch_commits(
                         models.ContributionProgress(
                             user_email=clean_email,
                             repo_name=validated_repo,
-                            issue_number=request.active_issue_number,
+                            issue_number=payload.active_issue_number,
                             fork_status="available",
                             fork_vscode_url=fork_vscode_url,
                         )
@@ -448,7 +476,7 @@ async def fetch_commits(
         if code != 0:
             return schemas.FetchCommitsResponse(commits=[], fork_detected=True, fork_vscode_url=fork_vscode_url)
 
-    branch_name = validate_branch_name(f"fix/issue-{request.active_issue_number}")
+    branch_name = validate_branch_name(f"fix/issue-{payload.active_issue_number}")
     await run_cmd_async(["git", "fetch", "--all", "--prune"], cwd=repo_dir, env=env)
 
     code, remote_branches, _ = await run_cmd_async(["git", "branch", "-r"], cwd=repo_dir)

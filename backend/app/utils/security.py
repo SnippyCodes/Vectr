@@ -17,6 +17,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 import models
+from app.utils.env import is_production
 from database import get_db
 
 _EPHEMERAL_JWT_SECRET = secrets.token_urlsafe(32)
@@ -26,8 +27,7 @@ def _get_jwt_secret() -> bytes:
     """Resolve JWT signing secret from environment; fail fast in production if missing."""
     secret = os.getenv("JWT_SECRET") or os.getenv("ENCRYPTION_KEY")
     if not secret:
-        is_prod = os.getenv("ENV", "").lower() == "production" or os.getenv("ENVIRONMENT", "").lower() == "production"
-        if is_prod:
+        if is_production():
             raise RuntimeError("JWT_SECRET (or ENCRYPTION_KEY) must be configured in production")
         secret = _EPHEMERAL_JWT_SECRET
     return secret.encode("utf-8")
