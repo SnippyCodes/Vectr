@@ -3,7 +3,8 @@ import { Link, useLocation } from 'react-router-dom';
 import { signInWithPopup, signInWithRedirect, getRedirectResult } from 'firebase/auth';
 import { auth, oauthReady, clearOAuthSession, googleProvider, githubProvider } from '../config/firebaseConfig';
 import { useAuth } from '../context/AuthContext';
-import { authAPI } from '../services/api';
+import { authAPI, wakeServer } from '../services/api';
+import { preloadAppPages } from '../lib/pages';
 import { EXPERIENCE_LEVELS, ROUTES } from '../constants';
 import { useToast } from '../components/Toast';
 import FeaturesSection from '../components/FeaturesSection';
@@ -41,6 +42,7 @@ export default function LoginPage() {
     const [error, setError] = useState('');
     const [info, setInfo] = useState('');
     const [loading, setLoading] = useState(false);
+    const [slow, setSlow] = useState(false);
     const [googleLoading, setGoogleLoading] = useState(false);
     const [githubLoading, setGithubLoading] = useState(false);
     const { login } = useAuth();
@@ -164,6 +166,16 @@ export default function LoginPage() {
     };
 
     const anyLoading = loading || googleLoading || githubLoading;
+
+    useEffect(() => { preloadAppPages(); }, []);
+
+    // Explain a cold start instead of leaving a silent spinner. OAuth waits on the visitor, so skip it.
+    useEffect(() => {
+        if (!loading) return undefined;
+        const timer = setTimeout(() => setSlow(true), 3000);
+        return () => { clearTimeout(timer); setSlow(false); };
+    }, [loading]);
+
     const strength = passwordStrength(password);
 
     return (
@@ -180,7 +192,7 @@ export default function LoginPage() {
                     </Link>
                 </div>
 
-                <div className="login-left-inner">
+                <div className="login-left-inner" onFocusCapture={wakeServer}>
                     {mode === 'forgot' ? (
                         <>
                             <button type="button" className="login-inline-back" onClick={() => switchMode('login')}>
@@ -388,6 +400,11 @@ export default function LoginPage() {
                                         'Sign in'
                                     )}
                                 </button>
+                                {slow && (
+                                    <p className="text-xs text-text-secondary mt-2" role="status">
+                                        Starting the server. This can take up to 15 seconds after a quiet period.
+                                    </p>
+                                )}
                             </form>
 
                             {mode === 'signup' && (

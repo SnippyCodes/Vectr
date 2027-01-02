@@ -14,6 +14,9 @@ RUN pip install --no-cache-dir -r requirements.txt
 # Copy application code
 COPY . .
 
+# Compile once here instead of on every cold start
+RUN python -m compileall -q .
+
 # Security: run as non-root user
 RUN adduser --disabled-password --gecos "" --uid 1001 appuser \
     && chown -R appuser:appuser /app

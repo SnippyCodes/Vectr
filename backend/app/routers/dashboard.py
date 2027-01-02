@@ -28,6 +28,18 @@ def _compute_streak_days(commit_map: list) -> int:
 
 _MAX_PR_LOOKUPS = 30
 
+# Username and contribution calendar in one request, since the dashboard is the first page after sign-in.
+_VIEWER_QUERY = """
+query {
+  viewer {
+    login
+    contributionsCollection {
+      contributionCalendar { weeks { contributionDays { contributionCount date } } }
+    }
+  }
+}
+"""
+
 
 async def _find_pull_request(client: httpx.AsyncClient, headers: dict, login: str, contrib) -> dict | None:
     try:
@@ -77,41 +89,27 @@ async def user_dashboard(
 
     try:
         async with httpx.AsyncClient(timeout=15.0, follow_redirects=True) as client:
-            profile_res = await client.get("https://api.github.com/user", headers=headers)
-            profile_res.raise_for_status()
-            github_username = profile_res.json().get("login", "Unknown")
-
-            graphql_query = """
-            query($login: String!) {
-              user(login: $login) {
-                contributionsCollection {
-                  contributionCalendar {
-                    weeks {
-                      contributionDays {
-                        contributionCount
-                        date
-                      }
-                    }
-                  }
-                }
-              }
-            }
-            """
             graphql_res = await client.post(
                 "https://api.github.com/graphql",
-                json={"query": graphql_query, "variables": {"login": github_username}},
+                json={"query": _VIEWER_QUERY},
                 headers=headers,
             )
+            graphql_res.raise_for_status()
+            viewer = (graphql_res.json().get("data") or {}).get("viewer") or {}
+            github_username = viewer.get("login")
+            if not github_username:
+                # Some tokens cannot use GraphQL for this, so fall back to REST.
+                profile_res = await client.get("https://api.github.com/user", headers=headers)
+                profile_res.raise_for_status()
+                github_username = profile_res.json().get("login", "Unknown")
 
             commit_map = []
-            if graphql_res.status_code == 200:
-                try:
-                    weeks = graphql_res.json()["data"]["user"]["contributionsCollection"]["contributionCalendar"]["weeks"]
-                    for week in weeks:
-                        for day in week["contributionDays"]:
-                            commit_map.append(schemas.CommitMapData(date=day["date"], count=day["contributionCount"]))
-                except (KeyError, TypeError):
-                    pass
+            try:
+                for week in viewer["contributionsCollection"]["contributionCalendar"]["weeks"]:
+                    for day in week["contributionDays"]:
+                        commit_map.append(schemas.CommitMapData(date=day["date"], count=day["contributionCount"]))
+            except (KeyError, TypeError):
+                pass
 
             if not commit_map:
                 today = datetime.now()

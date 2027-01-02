@@ -6,21 +6,24 @@ if backend_env.exists():
     load_dotenv(dotenv_path=backend_env)
 load_dotenv()
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI, HTTPException, Request
 # pyrefly: ignore [missing-import]
 from fastapi.middleware.cors import CORSMiddleware #To prevent Network Error 
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from app.limiter import limiter
 from app.utils.env import is_production
+from app.utils.security import warm_firebase_certs
 
 from app.routers import auth, dashboard, PAT_auth, contribution_flow, repos, ask_nova, progress, public_explore, admin_growth, billing, programs
 #TO import Local Modules 
 import models
 
 
-from database import engine
+from database import engine, get_db
 from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session
 
 
 def initialize_schema(db_engine):
@@ -81,6 +84,17 @@ app.include_router(programs.routes)
 @app.get('/')
 def read_root():
     return {'status': 'ok', 'service': 'Vectr API'}
+
+@app.get('/ready')
+@limiter.limit('30/minute')
+def ready(request: Request, db: Session = Depends(get_db)):
+    """Called when the site opens, so the database and Google certificates are warm before sign-in."""
+    try:
+        db.execute(text('SELECT 1'))
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail='Database unavailable') from exc
+    warm_firebase_certs()
+    return {'status': 'ready'}
 
 @app.get('/health')
 def health_check():

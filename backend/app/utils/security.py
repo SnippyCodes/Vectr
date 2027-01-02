@@ -155,6 +155,14 @@ def _get_firebase_certs(force_refresh: bool = False) -> Dict[str, str]:
     return certs
 
 
+def warm_firebase_certs() -> None:
+    """Fill the certificate cache early. Sign-in still fetches and reports errors itself."""
+    try:
+        _get_firebase_certs()
+    except (httpx.HTTPError, ValueError):
+        pass
+
+
 def verified_identity(uid, email, verified) -> tuple[str, str]:
     if not isinstance(uid, str) or not uid.strip() or len(uid) > 128:
         raise ValueError("Invalid Firebase subject")

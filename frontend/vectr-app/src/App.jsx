@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { Suspense, useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { LLMProvider } from './context/LLMProviderContext';
@@ -11,16 +11,11 @@ import { captureUrlContext, initAnalytics, peekPendingRepoRedirect, trackPageVie
 
 import LandingPage from './pages/LandingPage';
 import LoginPage from './pages/LoginPage';
-import PATPage from './pages/PATPage';
-import DashboardPage from './pages/DashboardPage';
-import ContributePage from './pages/ContributePage';
-import IssueDashboardPage from './pages/IssueDashboardPage';
-import DraftPRPage from './pages/DraftPRPage';
-import SettingsPage from './pages/SettingsPage';
-import GrowthPage from './pages/GrowthPage';
-import PricingPage from './pages/PricingPage';
-import ProgramsPage from './pages/ProgramsPage';
-import LegalPage from './pages/LegalPage';
+import {
+  ContributePage, DashboardPage, DraftPRPage, GrowthPage, IssueDashboardPage,
+  LegalPage, PATPage, PricingPage, ProgramsPage, SettingsPage,
+} from './lib/pages';
+import { ListSkeleton } from './components/Skeleton';
 import CookieBanner from './components/CookieBanner';
 
 function RouteTracker() {
@@ -112,7 +107,9 @@ export default function App() {
         <AuthProvider>
           <ToastProvider>
             <LLMProvider>
-              <AppRoutes />
+              <Suspense fallback={<div className="min-h-screen bg-bg-canvas p-10"><ListSkeleton rows={6} /></div>}>
+                <AppRoutes />
+              </Suspense>
               <CookieBanner />
             </LLMProvider>
           </ToastProvider>
